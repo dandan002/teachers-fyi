@@ -16,7 +16,9 @@ OUT = ROOT / "public" / "data"
 YEARS = [0, 3, 5, 8, 10, 15, 20, 25, 30]   # plus the top of the schedule
 OLDEST = "2023-24"                  # older posted schedules are left out
 ROLES = ("teacher", "counselor", "librarian", "nurse")
-BANDS = ["All", "0", "1-5", "6-10", "11-20", "21-30", "31+"]
+PLAIN = ("LA",)                     # their split figures cover all teachers, so they belong with the plain ones
+BANDS = ["All", "0", "1-5", "6-10", "11-20", "21-30", "31+", "21+", "early", "late"]
+STATE_BANDS = {"LA": ["0", "1-5", "6-10", "11-20", "21+"], "NY": ["1-5", "6-10", "11-15", "16-20", "21-25", "26-30", "31-35", "36-40", "41+"]}
 STATE_NAMES = {s["a"]: s["n"] for s in json.loads((ROOT / "scripts/nea-state-pay.json").read_text())}
 
 
@@ -84,6 +86,8 @@ class Places:
             self.by_id[r["ST"]][idkey(st.split("-", 1)[1] if "-" in st else st)] = i
         # New York City files its schools under 32 geographic districts but pays on one schedule.
         self.part_of = {i: NYC for i, p in self.leas.items() if p["name"].upper().startswith("NEW YORK CITY GEOGRAPHIC")}
+        self.known["NY", "NYC"] = NYC
+        self.numbered = {k for k, i in self.known.items() if i in self.part_of}
         if NYC in self.leas:
             self.leas[NYC]["schools"] = sum(self.leas[i]["schools"] for i in self.part_of)
         for i, p in self.leas.items():
@@ -309,24 +313,42 @@ def stipends():
                 yield r["state"], r["did"], r["district"], adds
 
 
-def paid():
+def official(file, places):
+    """New York City is shown citywide. Its numbered districts repeat the same staff from another year."""
+    return (r for r in rows(SRC / "official-2026-12" / file) if (r["state"], r["did"]) not in places.numbered)
+
+
+def paid(places):
     """Actual pay: state staff files (medians) and state-published district averages."""
     out = defaultdict(dict)
     names = {}
     degree = DEGREE
-    for r in rows(SRC / "official-2026-12/actual-pay.csv"):
+    for r in official("actual-pay.csv", places):
         v, d = num(r["median"]), degree.get(r["degree"])
         if v and d and r["role"] in ROLES and r["band"] in BANDS:
             k = (r["state"], r["did"])
             names[k] = (r["district"], r["county"], r["school_year"])
-            out[k].setdefault(r["role"], {}).setdefault(d, {})[r["band"]] = [round(v), int(float(r["n"])), *([round(num(r["p25"])), round(num(r["p75"]))] if num(r["p25"]) and num(r["p75"]) else [])]
-    for r in rows(SRC / "official-2026-12/district-averages.csv"):
+            out[k].setdefault(r["role"], {}).setdefault(d, {})[r["band"]] = [round(v), int(float(r["n"])) if num(r["n"]) else None, *([round(num(r["p25"])), round(num(r["p75"]))] if num(r["p25"]) and num(r["p75"]) else [])]
+    for r in official("district-averages.csv", places):
         v = num(r["average_pay"])
-        if v and r["role"] in ROLES and r["years_band"] in BANDS:
+        band = {"early career": "early", "experienced": "late"}.get(r["years_band"], r["years_band"])
+        if v and r["role"] in ROLES and band in BANDS:
             k = (r["state"], r["did"])
             names.setdefault(k, (r["district"], r["county"], r["school_year"]))
             n = num(r["staff"]) or num(r["fte"])
-            out[k].setdefault(r["role"], {}).setdefault("a", {})[r["years_band"]] = [round(v), round(n) if n else None]
+            out[k].setdefault(r["role"], {}).setdefault("a", {})[band] = [round(v), round(n) if n else None]
+    # Louisiana splits its plain teacher averages by degree and by years, never both at once, and stops at 21 years.
+    for r in official("actual-pay-by-assignment.csv", places):
+        k, d, v = (r["state"], r["did"]), degree.get(r["degree"]), num(r["mean"])
+        if r["state"] in PLAIN and k in out and d and v and 18500 <= v <= 400000:
+            n = num(r["fte"])
+            out[k]["teacher"].setdefault(d, {})[r["band"]] = [round(v), max(1, round(n)) if n else None]
+    # New York's medians are split by education and years together, with no total for either.
+    for r in official("average-pay-by-degree-and-year.csv", places):
+        k, d, v = (r["state"], r["did"]), degree.get(r["degree"]), num(r["median"])
+        if r["state"] == "NY" and k in out and d and v and r["role"] in out[k] and r["years"] in STATE_BANDS["NY"]:
+            p25, p75 = num(r["p25"]), num(r["p75"])
+            out[k][r["role"]].setdefault(d, {})[r["years"]] = [round(v), round(num(r["n"])) if num(r["n"]) else None, *([round(p25), round(p75)] if p25 and p75 and p25 < p75 else [])]
     return out, names
 
 
@@ -336,7 +358,7 @@ KEEP = {"ISD", "CISD", "SD", "USD", "CSD", "RSD", "CS", "SU", "SAU", "UHSD", "ES
 
 def tidy(name):
     """Title-case names that arrive in capitals."""
-    name = name.replace(" (single statewide district)", "").replace(" (10-month)", "")
+    name = name.replace(" (single statewide district)", "").replace(" (citywide)", "").replace(" (10-month)", "")
     name = re.sub(r"\s+", " ", name).strip()
     if name.upper() != name:
         return name
@@ -352,13 +374,25 @@ def tidy(name):
     return re.sub(r"\bMc([a-z])", lambda m: "Mc" + m[1].upper(), s)
 
 
-PAID_KIND = {"PA": "median", "WA": "median", "OK": "median", "ND": "median", "NJ": "median"}
+PAID_KIND = {"PA": "median", "WA": "median", "OK": "median", "ND": "median", "NJ": "median", "GA": "median", "NY": "median", "IL": "median"}
 PAID_NOTE = {
     "WA": "Base contract only. Most Washington districts add extra pay on top.",
     "TX": "Average base pay.",
     "CA": "Average place on the schedule, weighted by teachers.",
     "MA": "Total salaries divided by full-time positions.",
     "NJ": "Median salary the state publishes.",
+    "GA": "Total pay from July 2024 to June 2025, including extra pay, so it isn't comparable with states that report base pay. Staff paid under $40,000 (nurses $25,000) are left out as part-year.",
+    "NY": "Annual salary of full-time staff.",
+    "IL": "Chicago only. Annual salary of full-time positions on September 30, 2026.",
+    "DE": "Total salary of full-time staff.",
+    "SD": "From the state's district profiles.",
+    "PA": "Annual salary of full-time staff.",
+    "ID": "Base salaries divided by full-time positions.",
+    "IA": "Regular salary of full-time teachers, including teacher leaders.",
+    "WI": "Contract salary of teachers at 95% time or more.",
+    "MD": "As of October 2025.",
+    "UT": "Full-time classroom teachers. Administrators are school administrators.",
+    "LA": "Leaves out extra pay. Louisiana gives no staff counts by education, so some of those averages may cover very few people.",
     "VT": "Some figures cover a whole supervisory union.",
     "VA": "Includes librarians and counselors.",
     "OK": "Base salary, without extra duties.",
@@ -383,15 +417,17 @@ SUBJECTS = {"Elementary classroom": "elemclass", "Special education": "sped", "B
             "English": "english", "Social studies": "social", "World languages": "languages", "Arts/music": "arts", "PE/health": "pe", "Career/technical": "cte"}
 STAFF = {"principal": "principal", "assistant principal": "asstprincipal", "psychologist": "psychologist", "speech pathologist": "speech",
          "social worker": "socialworker", "occupational therapist": "ot", "physical therapist": "pt", "instructional coach": "coach",
-         "reading specialist": "reading"}
+         "reading specialist": "reading", "administrator": "admin", "principal or assistant principal": "prinap", "student support staff": "support"}
 LEVELS = {"PreK-K": "prek", "Elementary": "elem", "Middle": "middle", "High": "high", "Secondary": "secondary"}
-DEGREE = {"All": "a", "BA": "b", "MA": "m", "EDS": "s", "PHD": "d"}
+DEGREE = {"All": "a", "BA": "b", "MA": "m", "BA+30": "b30", "MA+30": "m30", "EDS": "s", "PHD": "d"}
 
 
-def assignments(district):
+def assignments(district, places):
     """state -> code -> district id -> grades ("" is all of them) -> degree -> band -> cell"""
     out, medians = defaultdict(lambda: defaultdict(dict)), defaultdict(set)
-    for r in rows(SRC / "official-2026-12/actual-pay-by-assignment.csv"):
+    for r in official("actual-pay-by-assignment.csv", places):
+        if r["state"] in PLAIN:
+            continue
         teacher = r["role"] == "teacher"
         code = "teacher" if teacher and r["subject"] == "All" else SUBJECTS.get(r["subject"]) if teacher else STAFF.get(r["role"])
         level = "" if r["level"] == "All" else LEVELS.get(r["level"])
@@ -413,7 +449,7 @@ def assignments(district):
 
 def main():
     places = Places()
-    best, (pay, names) = posted(), paid()
+    best, (pay, names) = posted(), paid(places)
     D = defaultdict(dict)                    # state -> key -> district
     missed = Counter(); matched = Counter()
     statewide = defaultdict(dict)
@@ -442,6 +478,8 @@ def main():
         if "a" in d:                         # a second agency landed on the same place: keep both
             d = district(k[0], k[1], name, county, own=True)
         d["a"], d["ay"] = pay[k], year
+        if k == ("NY", "NYC"):
+            d["au"], d["an"] = "https://data.cityofnewyork.us/d/k397-673e", "Base salary of staff active on June 30, 2026, citywide."
 
     state_sheets = defaultdict(dict)
     owner = {}                               # state file id -> the district it became
@@ -458,7 +496,7 @@ def main():
         d.setdefault("ay", year)
         return d
 
-    detail, detail_kind = assignments(agency)
+    detail, detail_kind = assignments(agency, places)
 
     chosen = {}
     for (state, did, name, role, year, origin), (rec, size, county, lanes) in best.items():
@@ -519,6 +557,8 @@ def main():
             for code, by in sorted(detail[a].items()):
                 meta["detail"][code] = detail_kind[a, code]
                 dump(OUT / "r" / f"{a}-{code}.json", by)
+        if a in STATE_BANDS:
+            meta["bands"] = STATE_BANDS[a]
         if statewide[a]:
             meta["statewide"] = statewide[a]
         dump(OUT / "d" / f"{a}.json", {**meta, "towns": [[t, x, y] for t, x, y, _ in towns[a]], "districts": ds})

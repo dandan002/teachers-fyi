@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import stateRows from "@/public/data/states.json";
 import { flat } from "@/lib/ask";
 import { loadCounties, loadDetail, loadIndex, loadSchools, loadState, type Counties } from "@/lib/load";
-import { BAND_YEARS, bandOf, BANDS, bandText, bandWords, DEFAULTS, DEGREES, detailCode, GRADES, isTeacher, paidKind, postedFigure, RAMP, ROLE_GROUPS, ROLES, staffRole, STEPS, stepText, stepWords, THIRDS, usd, view as build, yearRange, yearText } from "@/lib/pay";
+import { bandOf, bandsOf, bandText, bandWords, DEFAULTS, DEGREES, detailCode, GRADES, isTeacher, paidKind, postedFigure, RAMP, ROLE_GROUPS, ROLES, staffRole, STEPS, stepText, stepWords, THIRDS, usd, view as build, yearIn, yearRange, yearText } from "@/lib/pay";
 import type { Detail, FilterKey, Filters, Grades, PlaceIndex, Role, SchoolRow, StateData, StateRow } from "@/lib/types";
 import { search } from "@/lib/search";
 import { fromQuery, toQuery } from "@/lib/url";
@@ -189,7 +189,7 @@ export default function Explore() {
   if (us && !teacherOnly) empty = `State averages cover teachers only. Pick a state to see ${ROLES[f.role].toLowerCase()} pay.`;
   else if (!rows.length && (us || v)) {
     if (us) empty = "No state averages that much. Lower the amount.";
-    else if (!v!.offers.posted && !v!.offers.paid) empty = `We don't have ${ROLES[f.role].toLowerCase()} pay for ${nameOf(f.loc)} yet.`;
+    else if (!v!.offers.posted && !v!.offers.paid) empty = `We don't have ${ROLES[f.role].toLowerCase()} pay for ${nameOf(f.loc)} yet.`, empty = [empty, together(state!, f)].join(" ").trim();
     else if (f.min) empty = "Nothing here pays that much. Lower the amount or add years.";
     else if (!swPay) empty = "No figure here for these filters yet. Try fewer of them.";
   }
@@ -238,8 +238,8 @@ export default function Explore() {
               <div className={"seg" + ring("exp")} role="group" aria-label="Years taught">
                 {v?.kind === "paid" ? (
                   <>
-                    <button type="button" aria-pressed={v.exp < 0} onClick={() => change({ exp: -1 })}>All</button>
-                    {BANDS.map((b, i) => <button key={b} type="button" aria-pressed={v.exp >= 0 && bandOf(v.exp) === b} disabled={!v.offers.bands[i]} onClick={() => change({ exp: BAND_YEARS[i] })}>{bandText(b)}</button>)}
+                    <button type="button" aria-pressed={v.exp < 0} disabled={!v.offers.all} onClick={() => change({ exp: -1 })}>All</button>
+                    {bandsOf(state).map((b, i) => <button key={b} type="button" aria-pressed={v.exp >= 0 && bandOf(v.exp, bandsOf(state)) === b} disabled={!v.offers.bands[i]} onClick={() => change({ exp: yearIn(b) })}>{bandText(b)}</button>)}
                   </>
                 ) : STEPS.map((y, i) => <button key={y} type="button" aria-pressed={y === (v?.exp ?? f.exp)} disabled={!!v && !v.offers.steps[i]} onClick={() => change({ exp: y })}>{stepText(y)}</button>)}
               </div>
@@ -271,7 +271,7 @@ export default function Explore() {
             )}
             {empty ? <p className="empty">{empty}</p> : rows.length > 0 && (
               <Results rows={rows} selected={selected} onPick={pickRow}
-                columns={us ? ["State", f.metric === "avg" ? "Average" : "Starting", "Starting to average"] : ["District", v!.kind === "posted" ? stepWords(v!.exp) : bandWords(bandOf(v!.exp)), wide]} />
+                columns={us ? ["State", f.metric === "avg" ? "Average" : "Starting", "Starting to average"] : ["District", v!.kind === "posted" ? stepWords(v!.exp) : bandWords(bandOf(v!.exp, bandsOf(state))), wide]} />
             )}
             <Foot f={f} state={state} v={v} us={us} detail={extra} />
           </section>
@@ -290,6 +290,13 @@ function Pick({ label, value, options = [], groups, disabled, ring, onChange }: 
   );
 }
 
+/** Where to look when a state counts leaders as one group. */
+function together(s: StateData, f: Filters) {
+  if (f.role !== "principal" && f.role !== "asstprincipal") return "";
+  return s.detail?.prinap ? "Most districts here report principals and assistant principals together. Pick “Principal or assistant principal” to see them."
+    : s.detail?.admin ? "This state reports administrators as one group. Pick “Administrator” to see them." : "";
+}
+
 function Foot({ f, state, v, us, detail }: { detail: Detail | null; f: Filters; state: StateData | null; v: ReturnType<typeof build> | null; us: boolean }) {
   if (us) return <p className="foot">NEA figures for all teachers. Role, degree and years apply once you pick a state. <a href={NEA} target="_blank" rel="noreferrer">Source</a></p>;
   if (!state || !v) return null;
@@ -306,9 +313,17 @@ function Foot({ f, state, v, us, detail }: { detail: Detail | null; f: Filters; 
     const all = !!detailCode(f) && !detail;
     if (all) out.push(`≈ covers all teachers, because this state doesn't split pay by ${f.role === "teacher" ? "grades" : f.grades ? "subject or grades" : "subject"}.`);
     if (guess && !all) out.push(v.offers.degrees ? "≈ leaves out extra credits, which paid figures don't split." : "≈ covers all education levels, because this state doesn't split them.");
-    if (!v.offers.bands.some(Boolean)) out.push(detail && f.grades && f.role !== "teacher" ? "Subject and grades together aren't split by years or education." : "This state doesn't split these figures by years taught.");
-    if (state.paidNote) out.push(state.paidNote);
+    if (!v.offers.bands.some(Boolean)) {
+      const byLevel = isTeacher(f.role) && !detail && !f.degree && state.bands && v.offers.degrees;
+      out.push(detail && f.grades && f.role !== "teacher" ? "Subject and grades together aren't split by years or education."
+        : byLevel ? "Pick an education to see pay by years taught."
+        : f.degree && state.districts.some((d) => d.a?.teacher?.a?.["1-5"]) ? "This state doesn't split years and education together, so this covers all years."
+        : "This state doesn't split these figures by years taught.");
+    }
+    out.push(together(state, f));
+    const alone = v.hits.length === 1 ? v.hits[0].d.an : undefined; // New York City has its own source
+    if (alone ?? state.paidNote) out.push(alone ?? state.paidNote);
   }
   if (f.school) out.push("Schools pay on their district's schedule.");
-  return <p className="foot">{out.join(" ")} {v.kind === "paid" ? <a href={state.paidUrl} target="_blank" rel="noreferrer">Source</a> : "Open a district for its source."}</p>;
+  return <p className="foot">{out.filter(Boolean).join(" ")} {v.kind === "paid" ? <a href={state.paidUrl} target="_blank" rel="noreferrer">Source</a> : "Open a district for its source."}</p>;
 }

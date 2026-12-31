@@ -23,6 +23,8 @@ const REGIONS: [RegExp, string, string][] = [
 const ROLE_WORDS: [RegExp, Role][] = [
   [/\b(assistant|vice|deputy)[- ]principals?\b/i, "asstprincipal"],
   [/\bprincipals?\b/i, "principal"],
+  [/\badministrators?\b/i, "admin"],
+  [/student support staff|support services staff/i, "support"],
   [/psychologists?\b|\bschool psych\b/i, "psychologist"],
   [/\bspeech\b|\bSLPs?\b/i, "speech"],
   [/social workers?\b/i, "socialworker"],

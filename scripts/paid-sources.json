@@ -16,6 +16,10 @@
  "UT": "https://schools.utah.gov/datastatistics/reports",
  "AZ": "https://www.azauditor.gov/arizona-school-district-spending-analysis-and-data-file-fiscal-year-2025",
  "VT": "https://legislature.vermont.gov/",
- "SD": "https://doe.sd.gov/ofm/documents/2025/SiouxFalls.pdf",
- "CA": "https://www.cde.ca.gov/ds/fd/cs/"
+ "SD": "https://doe.sd.gov/ofm/statdigest.aspx",
+ "CA": "https://www.cde.ca.gov/ds/fd/cs/",
+ "GA": "https://open.ga.gov/download.html",
+ "NY": "https://www.p12.nysed.gov/irs/pmf/",
+ "IL": "https://www.cps.edu/about/finance/employee-position-files/",
+ "DE": "https://data.delaware.gov/d/rv4m-vy79"
 }
