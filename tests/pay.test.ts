@@ -107,13 +107,17 @@ test("all-teacher pay never stands in for one subject", () => {
   expect(view(load("TX"), { ...f, role: "teacher", grades: "elem" }).hits).toEqual([]);
   expect(view(load("TX"), { ...f, kind: "posted" }).hits.length).toBeGreaterThan(0); // the shared schedule, when asked
 });
-test("state averages are ours, and a state we can't cover has none", () => {
+test("every state has an average, ours where the data covers it and somebody else's, named, where it doesn't", () => {
   const rows = states as unknown as StateRow[], of = (a: string) => rows.find((s) => s.a === a)!;
   expect(rows.length).toBe(51);
   expect(of("GA").avg?.x).toBe(1);
   for (const a of ["PA", "WA", "NJ", "TX", "CA"]) expect(of(a).avg, a).toMatchObject({ by: "teachers" });
   for (const a of ["OH", "NY"]) expect(of(a).avg?.g, a).toBe(1); // no staff counts, or medians
-  for (const a of ["MO", "CT", "WY"]) expect([of(a).avg, of(a).st], a).toEqual([undefined, undefined]);
+  for (const s of rows) expect(s.avg, s.a).toBeDefined();
+  for (const s of rows) if (s.avg!.by === "state") { expect(s.avg!.w && s.avg!.note, s.a).toBeTruthy(); expect(s.avg!.u, s.a).toMatch(/^https:/); }
+  for (const a of ["IL", "IN", "HI"]) expect(of(a).avg, a).toMatchObject({ by: "state", g: 1, x: 1 }); // Census survey
+  for (const a of ["CO", "CT", "MI", "NE", "RI"]) expect(of(a).avg, a).toMatchObject({ by: "teachers", g: 1, x: 1 }); // federal finance data
+  for (const a of ["MO", "CT", "WY"]) expect(of(a).st, a).toBeUndefined();
   expect(of("TX").st).toBeUndefined(); // schedules cover under half its schools
   for (const s of rows) for (const p of [s.avg, s.st]) if (p) { expect(p.v, s.a).toBeGreaterThan(35000); expect(p.v, s.a).toBeLessThan(130000); expect(p.y.length).toBeGreaterThan(0); }
 });
@@ -143,7 +147,7 @@ test("a role nobody reports shows nothing", () => {
 });
 test("each place's own page has every role it is listed for", () => {
   const p = JSON.parse(readFileSync("public/data/places.json", "utf8")) as RolePlaces;
-  expect(p.places.map((x) => x.id)).toEqual(["PA", "WA", "OK", "ND", "GA", "NYC", "CHI", "WI", "NJ"]);
+  expect(p.places.map((x) => x.id)).toEqual(["PA", "WA", "OK", "ND", "GA", "NYC", "CHI", "WI", "NJ", "MN", "DCPS"]);
   for (const [role, by] of Object.entries(p.pay)) for (const id of Object.keys(by[""] ?? {})) {
     const a = p.places.find((x) => x.id === id)!.a, s = load(a);
     expect(!!s.detail?.[role as Role] || s.districts.some((d) => d.a?.[role as StaffRole]), `${id} ${role}`).toBe(true);

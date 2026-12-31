@@ -119,7 +119,7 @@ g.st{stroke:none}
 .statewide{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 12px 8px;padding:10px 14px;border:1px solid var(--line-strong);border-radius:12px;text-decoration:none;font-weight:500}
 .statewide:hover{border-color:var(--line-focus)}
 .statewide small{display:block;font-size:13px;font-weight:400;color:var(--mute)}
-.statewide b{font:600 18px/24px var(--display);letter-spacing:-.02em}
+.statewide b{white-space:nowrap;font:600 18px/24px var(--display);letter-spacing:-.02em}
 .rows{position:relative;flex:1;min-height:0;overflow:auto}
 table{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed}
 thead th{position:sticky;top:0;z-index:1;background:var(--surface);font-weight:500;font-size:12px;color:var(--mute)}
@@ -197,6 +197,8 @@ tbody tr[aria-selected=true]{background:var(--chip)}
 .lines>div{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr) 84px;align-items:center;gap:12px;min-height:44px;font-size:14px}
 .lines.wide>div{grid-template-columns:minmax(0,260px) minmax(0,1fr) 84px}
 .lines small{display:block;font-size:12px;line-height:16px;color:var(--mute)}
+.by-school .lines{padding-top:20px}
+.by-school .more{margin:16px 0 0}
 .lines i{display:block;height:18px;border-radius:6px;background:#93cee8}
 .lines .num{white-space:nowrap;text-align:right;font-weight:600}
 .foot .link{font:inherit;text-decoration:underline;text-underline-offset:3px}

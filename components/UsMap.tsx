@@ -13,7 +13,7 @@ export const STATES = feature(atlas, atlas.objects.states) as FeatureCollection<
 const projection = geoAlbersUsa().scale(1300).translate([487.5, 305]);
 const path = geoPath(projection);
 /** Cities with their own figures get a dot, so one city never colors its whole state. dx, dy: where the label sits. */
-const CITIES: Record<string, { at: [number, number]; dx: number; dy: number }> = { NYC: { at: [-74, 40.7], dx: 50, dy: 8 }, CHI: { at: [-87.65, 41.85], dx: -40, dy: 0 } };
+const CITIES: Record<string, { at: [number, number]; dx: number; dy: number }> = { NYC: { at: [-74, 40.7], dx: 50, dy: 8 }, CHI: { at: [-87.65, 41.85], dx: -40, dy: 0 }, DCPS: { at: [-77.03, 38.9], dx: 68, dy: 6 } };
 /** Pay for one role in one place: a state by its letters, or a city. */
 export type Figure = { id: string; name: string; pay: number };
 const SHAPES = new Map(STATES.features.map((f) => [f.properties.name, { d: path(f) ?? "", c: path.centroid(f) }]));

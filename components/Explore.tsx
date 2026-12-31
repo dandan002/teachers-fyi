@@ -163,7 +163,7 @@ export default function Explore() {
       return ALL.flatMap((s) => { const p = s[f.metric]; return p && p.v >= f.min ? [{ s, p }] : []; }).sort((a, b) => (a.p.x ?? 0) - (b.p.x ?? 0) || b.p.v - a.p.v)
         .map(({ s, p }) => ({
           id: s.a, name: s.n, also: have(s), pay: p.v, guess: !!p.g, lo: null, hi: null,
-          sub: [`${p.n.toLocaleString("en-US")} ${p.n === 1 ? p.by.slice(0, -1) : p.by}`, yearRange(p.y), p.x && "includes extra pay"].filter(Boolean).join(" · "),
+          sub: [p.w ?? `${p.n.toLocaleString("en-US")} ${p.n === 1 ? p.by.slice(0, -1) : p.by}`, yearRange(p.y), p.x && "includes extra pay"].filter(Boolean).join(" · "),
         }));
     }
     if (!v) return [];
@@ -294,6 +294,9 @@ export default function Explore() {
             {sw && swPay && v && (
               <a className="statewide" href={sw.u} target="_blank" rel="noreferrer"><span>{sw.n}<small>{yearText(sw.y)}, {stepWords(v.exp).toLowerCase()}</small></span><b className="num">{swPay.guess ? "≈ " : ""}{usd(swPay.pay)}</b></a>
             )}
+            {state?.avg && f.role === "teacher" && !f.grades && !f.school && (
+              <a className="statewide" href={state.avg.u} target="_blank" rel="noreferrer"><span>Statewide average<small>{state.avg.w}, {yearRange(state.avg.y)}. {state.avg.note}</small></span><b className="num">{state.avg.g ? "≈ " : ""}{usd(state.avg.v)}</b></a>
+            )}
             {byRole && !found && <p className="empty">{broken ? <>These figures didn&rsquo;t load. <button type="button" className="link" onClick={loadRoles}>Try again</button></> : "Loading"}</p>}
             {empty ? <p className="empty">{empty}</p> : rows.length > 0 && (
               <Results rows={rows} selected={selected} onPick={pickRow}
@@ -326,13 +329,11 @@ function Pick({ label, value, options = [], groups, disabled, ring, onChange }: 
 /** How the state figures are worked out, and which states have none. */
 function UsFoot({ metric }: { metric: Filters["metric"] }) {
   const none = ALL.filter((s) => !s[metric]).map((s) => s.n);
-  const theirs = ALL.filter((s) => s[metric]?.by === "state");
   return (
     <p className="foot">
       {metric === "avg"
-        ? "Our own averages for all teachers, from staff records or from each district’s pay weighted by its teachers. ≈ is a rougher estimate: the state gives no staff counts, so districts are weighted by schools, or it reports medians. "
+        ? "Averages for all teachers. We work them out from staff records or from each district’s pay, weighted by its teachers. Where a row says who reported it, that figure covers the state better than the district data we have. ≈ is a rougher estimate, such as one from a survey, medians or federal finance data. "
         : "Our own averages of the first step for a bachelor’s degree on posted schedules, weighted by schools. States appear once schedules cover half their public schools. "}
-      {theirs.length > 0 && <>These states don’t publish enough district pay to work from, so they show the average their own education agency reports: {theirs.map((s, i) => <span key={s.a}>{i > 0 && ", "}<a href={s[metric]!.u} target="_blank" rel="noreferrer">{s.n}</a></span>)}. </>}
       School years differ, and so does what states count as pay. Open a state for its sources.
       {none.length > 0 && ` No ${metric === "avg" ? "average" : "starting pay"} yet for ${none.length} places: ${none.join(", ")}.`}
     </p>
@@ -378,7 +379,7 @@ function Foot({ f, state, v, us, detail }: { detail: Detail | null; f: Filters; 
   } else {
     out.push(`${paidKind(state, f, detail) === "median" ? "Median" : "Average"} of what staff were paid.`);
     if (!v.offers.paid) return null;
-    if (guess) out.push(v.offers.degrees ? "≈ leaves out extra credits, which paid figures don't split." : "≈ covers all education levels, because this state doesn't split them.");
+    if (guess && (!state.est || f.degree)) out.push(v.offers.degrees ? "≈ leaves out extra credits, which paid figures don't split." : "≈ covers all education levels, because this state doesn't split them.");
     if (!v.offers.bands.some(Boolean)) {
       const byLevel = isTeacher(f.role) && !detail && !f.degree && state.bands && v.offers.degrees;
       out.push(detail && f.grades && f.role !== "teacher" ? "Subject and grades together aren't split by years or education."

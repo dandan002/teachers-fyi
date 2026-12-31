@@ -66,7 +66,10 @@ export function StateCard({ s, onClose }: { s: StateRow; onClose: () => void }) 
   return (
     <div className="card">
       <button type="button" className="card-x" aria-label="Close" onClick={onClose}><Close /></button>
-      <div className="card-text"><h2>{s.n}</h2><p className="mute">No pay figures here yet</p></div>
+      <div className="card-text">
+        <h2>{s.n}</h2>
+        {s.avg ? <><p className="mute">{s.avg.w}, {yearText(s.avg.y[0])}</p><p>Teachers average {s.avg.g ? "about " : ""}{usd(s.avg.v)}. {s.avg.note}</p><p><a href={s.avg.u} target="_blank" rel="noreferrer">Source</a></p></> : <p className="mute">No pay figures here yet</p>}
+      </div>
     </div>
   );
 }

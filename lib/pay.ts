@@ -242,6 +242,7 @@ export function view(s: StateData, f: Filters, detail: Detail | null = null): Vi
   } else if (f.county) place = place.filter((d) => d.c === f.county);
   const found = place.flatMap((d) => {
     const fig = kind === "posted" ? postedFigure(role ? d.p?.[role] : undefined, exp, f.degree) : paidFigure(d, f, exp, detail, bands);
+    if (fig && kind === "paid" && s.est) fig.guess = true;
     if (fig && kind === "paid") fig.year = paidSource(s, d, f).y;
     return fig && fig.pay >= f.min ? [{ d, f: fig }] : [];
   });
