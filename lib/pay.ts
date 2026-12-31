@@ -240,13 +240,12 @@ export function view(s: StateData, f: Filters, detail: Detail | null = null): Vi
 }
 
 /** The places with this role's pay, highest first. Figures that include extra pay come last, as they can't be ranked with the rest. */
-export function rolePlaces(p: RolePlaces, f: Filters): { split: boolean; rows: { place: RolePlace; cell: PaidCell }[] } {
+export function rolePlaces(p: RolePlaces, f: Filters): { place: RolePlace; cell: PaidCell }[] {
   const by = p.pay[f.role] ?? {};
-  const asked = [f.grades && isTeacher(f.role) && `g:${f.grades}`, f.degree && `d:${f.degree}`].filter(Boolean) as string[];
-  const key = asked.length === 1 && by[asked[0]] ? asked[0] : "";
+  const key = [f.grades && isTeacher(f.role) && `g:${f.grades}`, f.degree && `d:${f.degree}`].filter(Boolean).join(" ");
   const rows = p.places.flatMap((place) => { const cell = by[key]?.[place.id]; return cell && cell[0] >= f.min ? [{ place, cell }] : []; });
   rows.sort((a, b) => (a.place.x ?? 0) - (b.place.x ?? 0) || b.cell[0] - a.cell[0]);
-  return { split: asked.length === 0 || key !== "", rows };
+  return rows;
 }
 
 export const THIRDS = [RAMP[0], RAMP[2], RAMP[4]];

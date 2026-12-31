@@ -313,9 +313,25 @@ def stipends():
                 yield r["state"], r["did"], r["district"], adds
 
 
+AGGREGATES = SRC / "records/pay-aggregates.csv.gz"
+FROM_RECORDS = ("WI",)              # districts read from the aggregates of staff records, not the state's own averages
+
+
 def official(file, places):
     """New York City is shown citywide. Its numbered districts repeat the same staff from another year."""
-    return (r for r in rows(SRC / "official-2026-12" / file) if (r["state"], r["did"]) not in places.numbered)
+    for r in rows(SRC / "official-2026-12" / file):
+        if (r["state"], r["did"]) not in places.numbered and not (r["state"] in FROM_RECORDS and file == "district-averages.csv"):
+            yield r
+    if file in ("actual-pay.csv", "actual-pay-by-assignment.csv"):
+        plain = file == "actual-pay.csv"
+        for r in rows(AGGREGATES):
+            if r["geography"] != "district" or r["state"] not in FROM_RECORDS:
+                continue
+            whole = r["level"] == r["subject"] == "All"
+            fine = r["subject"] != "All" and r["level"] != "All" and (r["degree"] != "All" or r["band"] != "All")
+            if (whole and r["role"] in ROLES) if plain else not whole or r["role"] not in ROLES:
+                if not fine:                 # as in the other states, a subject within grades isn't split further
+                    yield r
 
 
 def paid(places):
@@ -374,7 +390,7 @@ def tidy(name):
     return re.sub(r"\bMc([a-z])", lambda m: "Mc" + m[1].upper(), s)
 
 
-PAID_KIND = {"PA": "median", "WA": "median", "OK": "median", "ND": "median", "NJ": "median", "GA": "median", "NY": "median", "IL": "median"}
+PAID_KIND = {"PA": "median", "WA": "median", "OK": "median", "ND": "median", "NJ": "median", "GA": "median", "NY": "median", "IL": "median", "WI": "median"}
 PAID_NOTE = {
     "WA": "Base contract only. Most Washington districts add extra pay on top.",
     "TX": "Average base pay.",
@@ -389,7 +405,7 @@ PAID_NOTE = {
     "PA": "Annual salary of full-time staff.",
     "ID": "Base salaries divided by full-time positions.",
     "IA": "Regular salary of full-time teachers, including teacher leaders.",
-    "WI": "Contract salary of teachers at 95% time or more.",
+    "WI": "Total contract salary of staff at 95% time or more.",
     "MD": "As of October 2025.",
     "UT": "Full-time classroom teachers. Administrators are school administrators.",
     "LA": "Leaves out extra pay. Louisiana gives no staff counts by education, so some of those averages may cover very few people.",
@@ -449,23 +465,20 @@ def assignments(district, places):
 
 # Places whose individual staff records we hold. A city district opens its own page.
 RECORDS = {"PA": ("Pennsylvania", "PA"), "WA": ("Washington", "WA"), "OK": ("Oklahoma", "OK"), "ND": ("North Dakota", "ND"), "GA": ("Georgia", "GA"),
-           "NYC": ("New York City", "NY"), "CHI": ("Chicago", "IL")}
+           "NYC": ("New York City", "NY"), "CHI": ("Chicago", "IL"), "WI": ("Wisconsin", "WI")}
 
 
 def by_place(district_of, detail):
     """One figure per role and place, straight from the aggregates of individual records. Published averages are only named."""
-    path = SRC / "records/pay-aggregates.csv.gz"
-    if not path.exists():
-        return None
     places, pay = {}, defaultdict(lambda: defaultdict(dict))
-    for r in rows(path):
+    for r in rows(AGGREGATES):
         if r["geography"] != "place" or r["place"] not in RECORDS or r["band"] != "All":
             continue
         teacher = r["role"] == "teacher"
         code = "teacher" if teacher and r["subject"] == "All" else SUBJECTS.get(r["subject"]) if teacher else STAFF.get(r["role"]) or (r["role"] if r["role"] in ROLES else None)
         splits = [f"g:{LEVELS.get(r['level'])}"] * (r["level"] != "All") + [f"d:{DEGREE.get(r['degree'])}"] * (r["degree"] != "All")
         v, p25, p75 = num(r["median"]), num(r["p25"]), num(r["p75"])
-        if not code or not v or len(splits) > 1 or (splits and splits[0].endswith("None")):
+        if not code or not v or any(s.endswith("None") for s in splits):
             continue
         id = r["place"]
         name, a = RECORDS[id]
@@ -474,7 +487,7 @@ def by_place(district_of, detail):
             places[id]["d"] = district_of[id]
         if "total" in r["pay_kind"]:
             places[id]["x"] = 1
-        pay[code][splits[0] if splits else ""][id] = [round(v), int(float(r["n"])), *([round(p25), round(p75)] if p25 and p75 and p25 < p75 else [])]
+        pay[code][" ".join(splits)][id] = [round(v), int(float(r["n"])), *([round(p25), round(p75)] if p25 and p75 and p25 < p75 else [])]
     have = {code: {places[i]["a"] for i in by.get("", {})} for code, by in pay.items()}
     published = defaultdict(list)
     for a, codes in sorted(detail.items()):
@@ -604,8 +617,7 @@ def main():
     dump(OUT / "states.json", summary)
     chicago = next((d["i"] for d in D["IL"].values() if d["n"].startswith("Chicago Public Schools")), None)
     roles = by_place({"NYC": NYC, "CHI": chicago}, detail)
-    if roles:
-        dump(OUT / "places.json", roles)
+    dump(OUT / "places.json", roles)
     for a, ds in D.items():
         for d in ds.values():
             if d.get("c"):

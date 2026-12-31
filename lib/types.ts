@@ -61,7 +61,7 @@ export type Detail = Record<string, Partial<Record<Grades, PaidRole>>>;
 export type RolePlace = { id: string; n: string; a: string; d?: string; y: string; note: string; x?: 1 };
 export type RolePlaces = {
   places: RolePlace[];
-  /** role, then "" or one split such as "g:elem" or "d:m", then place */
+  /** role, then "" or the split, such as "g:elem", "d:m" or "g:elem d:m", then place */
   pay: Partial<Record<Role, Record<string, Record<string, PaidCell>>>>;
   /** states that publish their own figure for the role, with no records behind it */
   published: Partial<Record<Role, string[]>>;

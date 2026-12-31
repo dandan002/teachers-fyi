@@ -149,9 +149,9 @@ export default function Explore() {
   const loadRoles = useCallback(() => { setBroken(false); loadPlaces().then(setRoles, () => setBroken(true)); }, []);
   useEffect(() => { if (wantRoles) loadRoles(); }, [wantRoles, loadRoles]);
   const found = useMemo(() => (byRole && roles ? rolePlaces(roles, f) : null), [byRole, roles, f]);
-  const figures = useMemo(() => (byRole ? Object.fromEntries((found?.rows ?? []).map(({ place, cell }) => [place.id, { id: place.id, name: place.n, pay: cell[0] }])) : undefined), [byRole, found]);
+  const figures = useMemo(() => (byRole ? Object.fromEntries((found ?? []).map(({ place, cell }) => [place.id, { id: place.id, name: place.n, pay: cell[0] }])) : undefined), [byRole, found]);
   const rows = useMemo<Row[]>(() => {
-    if (byRole) return (found?.rows ?? []).map(({ place, cell }) => ({
+    if (byRole) return (found ?? []).map(({ place, cell }) => ({
       id: place.id, name: place.n, pay: cell[0], guess: false, lo: cell[2] ?? null, hi: cell[3] ?? null,
       sub: [cell[1] != null && `${cell[1].toLocaleString("en-US")} staff`, yearText(place.y), place.x && "includes extra pay"].filter(Boolean).join(" · "),
     }));
@@ -298,7 +298,7 @@ export default function Explore() {
                 {teacherOnly && <button type="button" className="btn-line" onClick={() => change({ role: "teacher", grades: "" })}>All teachers</button>}
               </div>
             )}
-            {byRole ? found && <RoleFoot f={f} roles={roles!} split={found.split} onPick={(a) => pickPlace(`state|${a}`)} /> : <Foot f={f} state={state} v={v} us={us} detail={extra} />}
+            {byRole ? found && <RoleFoot f={f} roles={roles!} onPick={(a) => pickPlace(`state|${a}`)} /> : <Foot f={f} state={state} v={v} us={us} detail={extra} />}
           </section>
         </div>
       </main>
@@ -321,11 +321,11 @@ function jobText(f: Filters) {
   return f.grades && isTeacher(f.role) ? `${GRADES[f.grades] === GRADES.prek ? "pre-K and K" : GRADES[f.grades].toLowerCase()} ${job}` : job;
 }
 
-function RoleFoot({ f, roles, split, onPick }: { f: Filters; roles: RolePlaces; split: boolean; onPick: (a: string) => void }) {
+function RoleFoot({ f, roles, onPick }: { f: Filters; roles: RolePlaces; onPick: (a: string) => void }) {
   const others = roles.published[f.role] ?? [];
   return (
     <p className="foot">
-      Worked out from individual staff records, for all years taught. Open a place for its source.{!split && " Pick a place to narrow by education or grades together."}
+      Worked out from individual staff records, for all years taught. Open a place for its source.
       {others.length > 0 && <> These states publish only their own averages or medians for this job, so they aren&rsquo;t ranked here: {others.map((a, i) => <span key={a}>{i > 0 && ", "}<button type="button" className="link" onClick={() => onPick(a)}>{nameOf(a)}</button></span>)}.</>}
     </p>
   );

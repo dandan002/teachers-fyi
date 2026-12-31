@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { bandOf, bandsOf, yearIn, DEFAULTS, GRADES, ROLES, nearest, rolePlaces, thirdOf, paidFigure, postedFigure, view, yearRange } from "@/lib/pay";
 import { fromQuery, toQuery } from "@/lib/url";
 import { laneOf, payAt, rowFor, toggle } from "@/lib/schedule";
-import type { Detail, Full, RolePlaces, Sheet, District, StateData } from "@/lib/types";
+import type { Detail, Full, Role, RolePlaces, StaffRole, Sheet, District, StateData } from "@/lib/types";
 
 const load = (s: string): StateData => JSON.parse(readFileSync(`public/data/d/${s}.json`, "utf8"));
 const states: { a: string }[] = JSON.parse(readFileSync("public/data/states.json", "utf8"));
@@ -110,15 +110,23 @@ test("all-teacher pay never stands in for one subject", () => {
 test("one role across the country ranks only places with it, and extra pay last", () => {
   const place = (id: string, x?: 1) => ({ id, n: id, a: id, y: "2025-26", note: "", x });
   const p = { places: [place("GA", 1), place("PA"), place("WA")], published: {}, pay: { sped: { "": { GA: [90000, 5], PA: [70000, 5], WA: [80000, 5] }, "d:m": { PA: [75000, 2] } } } } as RolePlaces;
-  const ids = (patch: object) => rolePlaces(p, { ...DEFAULTS, role: "sped", ...patch }).rows.map((r) => r.place.id);
+  const ids = (patch: object) => rolePlaces(p, { ...DEFAULTS, role: "sped", ...patch }).map((r) => r.place.id);
   expect(ids({})).toEqual(["WA", "PA", "GA"]);
   expect(ids({ degree: "m" })).toEqual(["PA"]);
   expect(ids({ min: 85000 })).toEqual(["GA"]);
-  expect(rolePlaces(p, { ...DEFAULTS, role: "sped", degree: "m", grades: "elem" }).split).toBe(false);
+  expect(ids({ degree: "m", grades: "elem" })).toEqual([]); // never a wider figure in its place
   expect(ids({ role: "math" })).toEqual([]);
 });
 test("a role nobody reports shows nothing", () => {
   expect(view(load("OH"), { ...DEFAULTS, loc: "OH", role: "principal" }).hits).toEqual([]);
+});
+test("each place's own page has every role it is listed for", () => {
+  const p = JSON.parse(readFileSync("public/data/places.json", "utf8")) as RolePlaces;
+  expect(p.places.map((x) => x.id)).toEqual(["PA", "WA", "OK", "ND", "GA", "NYC", "CHI", "WI"]);
+  for (const [role, by] of Object.entries(p.pay)) for (const id of Object.keys(by[""] ?? {})) {
+    const a = p.places.find((x) => x.id === id)!.a, s = load(a);
+    expect(!!s.detail?.[role as Role] || s.districts.some((d) => d.a?.[role as StaffRole]), `${id} ${role}`).toBe(true);
+  }
 });
 test("every detail file belongs to a known district and filter", () => {
   for (const { a } of states) {
