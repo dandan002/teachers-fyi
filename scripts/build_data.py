@@ -187,6 +187,9 @@ def points(steps):
         by = {}
         for y, p in known:
             by.setdefault(y, p)
+        first = next((p for y, t, p in steps if y is None and re.match(r"min|start|first", str(t), re.I)), None)
+        if first and first <= min(by.values()):
+            by.setdefault(0, first)
         ys = sorted(by)
         top = max(p for _, _, p in steps)
         if len(ys) < 6:                      # a few benchmark years, not a full schedule
@@ -222,7 +225,7 @@ def posted():
             return
         for ro in (role, *covers):
             key = (r["state"], r["did"], r["district"], ro, year, origin)
-            groups[key][r["lane"].strip()].append((num(r["years"]), r["step"], pay))
+            groups[key][r["lane"].strip()].append((num(r["years"]), r["step"] or r["years"], pay))
             meta.setdefault(key, (r.get("county") or "", r["source_url"]))
 
     for r in rows(SRC / "official-2026-12/schedules.csv.gz"):
@@ -264,8 +267,39 @@ def posted():
         if flags:
             rec["f"] = flags
         size = sum(len(v) for v in lanes.values())
-        best[key] = (rec, size, meta[key][0])
+        best[key] = (rec, size, meta[key][0], lanes)
     return best
+
+
+def whole(rec, lanes):
+    """The schedule as printed: a row for each step, a column for each lane."""
+    by_year = sum(y is not None for v in lanes.values() for y, _, _ in v) * 2 > sum(map(len, lanes.values()))
+    counted = not by_year and not any(str(s).strip() for v in lanes.values() for _, s, _ in v)
+    if counted:                              # the source prints no step names: number them in its order
+        lanes = {l: [(y, i, p) for i, (y, _, p) in enumerate(v, 1)] for l, v in lanes.items()}
+    cols, order = {}, []
+    for lane, steps in sorted(lanes.items(), key=lambda x: -len(x[1])):
+        col = cols[lane] = {}
+        for years, step, pay in steps:
+            label = (str(int(years)) if years is not None and years == int(years) else str(step).strip() or str(years)) if by_year else str(step).strip()
+            col[label] = min(round(pay), col.get(label, 10**9)) if by_year else col.get(label, round(pay))   # a year printed twice: the lower, as in points()
+            if label not in order:
+                order.append(label)
+    lead = lambda t: float(m[0]) if (m := re.match(r"\d+(\.\d+)?", t)) else None
+    if all(lead(t) is not None for t in order):
+        order.sort(key=lead)                 # stable, so 14, 14A, 14B keep their order
+    names = [l for l in lanes]               # columns in the order the source lists them
+    return {"y": rec["y"], "u": rec["u"], **({"yrs": 1} if by_year else {}), **({"counted": 1} if counted else {}), "r": order, "l": [[l, [cols[l].get(t) for t in order]] for l in names]}
+
+
+def stipends():
+    """Flat extras printed with a schedule."""
+    with open(SRC / "district-schedules/district-schedules.jsonl") as f:
+        for line in f:
+            r = json.loads(line)
+            adds = [[a["name"], a["amount"]] for a in r.get("stipends") or [] if isinstance(a["amount"], int) and "not in figures" not in a["name"]]
+            if adds and not r["check"].startswith("unchecked") and OLDEST <= (r["school_year"] or "") <= "2026-27":
+                yield r["state"], r["did"], r["district"], adds
 
 
 def paid():
@@ -402,6 +436,7 @@ def main():
             d = district(k[0], k[1], name, county, own=True)
         d["a"], d["ay"] = pay[k], year
 
+    state_sheets = defaultdict(dict)
     owner = {}                               # state file id -> the district it became
     for k in pay:
         for key in (places.match(k[0], k[1], names[k][0], names[k][1]), f"{k[0]}-{k[1]}"):
@@ -419,17 +454,34 @@ def main():
     detail, detail_kind = assignments(agency)
 
     chosen = {}
-    for (state, did, name, role, year, origin), (rec, size, county) in best.items():
+    for (state, did, name, role, year, origin), (rec, size, county, lanes) in best.items():
         if did in STATEWIDE and did == state:
             statewide[state][role] = {**rec, "n": STATEWIDE[state]}
+            state_sheets[state][role] = whole(rec, lanes)
             continue
         d = district(state, did, name, county)
         # Newest year first, then the fuller schedule.
         rank = (year, "l" not in rec.get("f", ""), sum(x is not None for x in rec["b"]), "m" in rec, size)
         slot = (state, d["i"], role)
         if slot not in chosen or rank > chosen[slot][0]:
-            chosen[slot] = (rank, rec)
-    for (state, key, role), (_, rec) in chosen.items():
+            chosen[slot] = (rank, rec, lanes)
+    full = defaultdict(lambda: defaultdict(dict))        # state -> district id -> its whole page
+    for (state, key, role), (_, rec, lanes) in sorted(chosen.items(), key=lambda x: x[0][2] != "teacher"):
+        page = full[state][key].setdefault("s", {})
+        sheet = whole(rec, lanes)
+        page[role] = "teacher" if sheet == page.get("teacher") else sheet
+    for state, did, name, adds in stipends():
+        i = places.match(state, did, name)
+        if i in full[state]:
+            full[state][i]["x"] = adds
+    for state, codes in detail.items():
+        for code, by in codes.items():
+            for i, levels in by.items():
+                for level, degrees in levels.items():
+                    cell = degrees.get("a", {}).get("All")
+                    if cell and (not level or code == "teacher"):
+                        full[state][i].setdefault("j", {})[f"{code}.{level}" if level else code] = cell[:2]
+    for (state, key, role), (_, rec, _) in chosen.items():
         D[state][key].setdefault("p", {})[role] = rec
 
     # Oklahoma lists the districts that simply use the state minimum.
@@ -449,6 +501,10 @@ def main():
         ds = sorted(D[a].values(), key=lambda d: d["n"])
         np, na = sum("p" in d for d in ds), sum("a" in d for d in ds)
         meta = {"a": a, "kind": PAID_KIND.get(a, "average"), "paidNote": PAID_NOTE.get(a, ""), "paidUrl": PAID_URL.get(a, ""), "postedNote": POSTED_NOTE.get(a, "")}
+        (OUT / "f").mkdir(exist_ok=True)
+        if state_sheets[a]:                  # for districts that simply use the state's
+            full[a]["*"] = {"s": state_sheets[a]}
+        dump(OUT / "f" / f"{a}.json", full[a])
         if detail[a]:
             meta["detail"] = {}
             (OUT / "r").mkdir(exist_ok=True)

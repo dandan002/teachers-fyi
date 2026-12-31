@@ -20,8 +20,8 @@ const Bars = ({ bars }: { bars: Bar[] }) => {
   );
 };
 
-export const DistrictCard = forwardRef<HTMLDivElement, { d: District; f: Filters; detail: Detail | null; view: View; state: StateData; onClose: () => void }>(
-  function DistrictCard({ d, f, detail, view, state, onClose }, ref) {
+export const DistrictCard = forwardRef<HTMLDivElement, { d: District; f: Filters; detail: Detail | null; view: View; state: StateData; onClose: () => void; onOpen: () => void }>(
+  function DistrictCard({ d, f, detail, view, state, onClose, onOpen }, ref) {
     const role = staffRole(f.role);
     const posted = role ? d.p?.[role] : undefined, paid = paidOf(d, f, detail)?.r;
     const kind = paidKind(state, f, detail);
@@ -53,9 +53,10 @@ export const DistrictCard = forwardRef<HTMLDivElement, { d: District; f: Filters
           <h2>{d.n}</h2>
           <p className="mute">{[f.school && f.district === d.i ? f.school : d.c, year].filter(Boolean).join(" · ")}</p>
           {(note || also) && <p>{[note, also].filter(Boolean).join(" ")}</p>}
+          {href && <p><a href={href} target="_blank" rel="noreferrer">Source</a></p>}
         </div>
         {bars.length > 0 && <Bars bars={bars} />}
-        {href && <a className="btn-ink" href={href} target="_blank" rel="noreferrer">See the source</a>}
+        <button type="button" className="btn-ink" onClick={onOpen}>Open district</button>
       </div>
     );
   },

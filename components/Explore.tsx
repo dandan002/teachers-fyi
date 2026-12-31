@@ -6,6 +6,7 @@ import { loadCounties, loadDetail, loadIndex, loadSchools, loadState, type Count
 import { BAND_YEARS, bandOf, BANDS, bandText, bandWords, DEFAULTS, DEGREES, detailCode, GRADES, isTeacher, paidKind, postedFigure, RAMP, ROLE_GROUPS, ROLES, staffRole, STEPS, stepText, stepWords, THIRDS, usd, view as build, yearRange, yearText } from "@/lib/pay";
 import type { Detail, FilterKey, Filters, Grades, PlaceIndex, Role, SchoolRow, StateData, StateRow } from "@/lib/types";
 import { fromQuery, toQuery } from "@/lib/url";
+import District from "./District";
 import { DistrictCard, StateCard } from "./Card";
 import Finder, { type Choice } from "./Finder";
 import { Chevron, SearchIcon } from "./Icons";
@@ -47,13 +48,14 @@ export default function Explore() {
   }, []);
   const go = useCallback((next: Filters, text: string) => {
     const url = location.pathname + toQuery(next, text);
-    const moved = fromQuery(location.search, CODES).f.loc !== next.loc;
+    const was = fromQuery(location.search, CODES).f;
+    const moved = was.loc !== next.loc || was.open !== next.open;
     try { history[moved ? "pushState" : "replaceState"](null, "", url); } catch { /* some embeds lock the address bar */ }
     setF(next);
   }, []);
   /** A filter changed by hand: the sentence no longer describes it. */
   const change = useCallback((patch: Partial<Filters>) => {
-    go({ ...f, ...patch }, "");
+    go({ ...f, open: "", ...patch }, "");
     setSaid((s) => s.filter((k) => !(k in patch)));
     setStatus("");
   }, [f, go]);
@@ -154,7 +156,13 @@ export default function Explore() {
   const pickState = useCallback((a: string) => {
     if (ALL.find((s) => s.a === a)?.total || a === "NC") pickPlace(`state|${a}`); else setSelected((s) => (s === a ? "" : a));
   }, [pickPlace]);
-  const pickRow = us ? pickState : setSelected;
+  /** The sentence and its rings still hold when a district opens or closes. */
+  const open = useCallback((id: string) => { if (id) setSelected(id); go({ ...f, open: id }, q); }, [f, q, go]);
+  // Stacked layouts put the map card out of sight of the list, so a row opens the page itself.
+  const pickRow = useCallback((id: string) => {
+    if (us) pickState(id); else if (matchMedia("(max-width:980px)").matches) open(id); else setSelected(id);
+  }, [us, pickState, open]);
+  const page = f.open ? state?.districts.find((d) => d.i === f.open) : undefined;
   const chosen = state?.districts.find((d) => d.i === selected);
   const chosenState = us ? ALL.find((s) => s.a === selected) : undefined;
   const cardRef = useCallback((el: HTMLDivElement | null) => setCardHeight(el ? el.offsetHeight + 24 : 0), []);
@@ -183,6 +191,12 @@ export default function Explore() {
     else if (!swPay) empty = "No figure here for these filters yet. Try fewer of them.";
   }
 
+  if (page && state) return (
+    <div className="app">
+      <header><a href="/" className="mark">teachers.fyi</a></header>
+      <main><District key={page.i} d={page} state={state} stateName={nameOf(f.loc)} f={f} back={place === page.n ? nameOf(f.loc) : place} onBack={() => open("")} onOpen={open} /></main>
+    </div>
+  );
   return (
     <div className="app">
       <header><a href="/" className="mark">teachers.fyi</a></header>
@@ -235,7 +249,7 @@ export default function Explore() {
                 : broken ? <p className="wait">{nameOf(f.loc)} didn&rsquo;t load. <button type="button" className="link" onClick={() => { loadPlace(f.loc); loadMore(); }}>Try again</button></p> : <p className="wait">Loading {nameOf(f.loc)}</p>}
             {!us && <button type="button" className="btn-line back" onClick={() => pickPlace("state|us")}>All states</button>}
             <div className="legend">{legend.map((g) => <span key={g.t}><i style={{ background: g.c }} />{g.t}</span>)}</div>
-            {chosen && v && state && <DistrictCard ref={cardRef} d={chosen} f={f} detail={extra} view={v} state={state} onClose={() => setSelected("")} />}
+            {chosen && v && state && <DistrictCard ref={cardRef} d={chosen} f={f} detail={extra} view={v} state={state} onClose={() => setSelected("")} onOpen={() => open(chosen.i)} />}
             {chosenState && <StateCard s={chosenState} metric={f.metric} onClose={() => setSelected("")} />}
           </section>
           <section aria-label="Results" className="results">
