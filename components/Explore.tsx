@@ -326,11 +326,13 @@ function Pick({ label, value, options = [], groups, disabled, ring, onChange }: 
 /** How the state figures are worked out, and which states have none. */
 function UsFoot({ metric }: { metric: Filters["metric"] }) {
   const none = ALL.filter((s) => !s[metric]).map((s) => s.n);
+  const theirs = ALL.filter((s) => s[metric]?.by === "state");
   return (
     <p className="foot">
       {metric === "avg"
         ? "Our own averages for all teachers, from staff records or from each district’s pay weighted by its teachers. ≈ is a rougher estimate: the state gives no staff counts, so districts are weighted by schools, or it reports medians. "
         : "Our own averages of the first step for a bachelor’s degree on posted schedules, weighted by schools. States appear once schedules cover half their public schools. "}
+      {theirs.length > 0 && <>These states don’t publish enough district pay to work from, so they show the average their own education agency reports: {theirs.map((s, i) => <span key={s.a}>{i > 0 && ", "}<a href={s[metric]!.u} target="_blank" rel="noreferrer">{s.n}</a></span>)}. </>}
       School years differ, and so does what states count as pay. Open a state for its sources.
       {none.length > 0 && ` No ${metric === "avg" ? "average" : "starting pay"} yet for ${none.length} places: ${none.join(", ")}.`}
     </p>

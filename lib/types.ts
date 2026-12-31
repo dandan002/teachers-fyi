@@ -69,8 +69,8 @@ export type RolePlaces = {
   /** states that publish their own figure for the role, with no records behind it */
   published: Partial<Record<Role, string[]>>;
 };
-/** Our own state figure. y: first and last school year. g: a rougher estimate. x: extra pay is included. */
-export type StatePay = { v: number; y: string[]; n: number; by: "teachers" | "districts"; g?: 1; x?: 1 };
+/** Our own state figure, or by "state", one its education agency reports, with its page as u. y: first and last school year. g: a rougher estimate. x: extra pay is included. */
+export type StatePay = { v: number; y: string[]; n: number; by: "teachers" | "districts" | "state"; g?: 1; x?: 1; u?: string };
 export type StateRow = { n: string; a: string; avg?: StatePay; st?: StatePay; posted: number; paid: number; total: number };
 /** name, state, id, city, lon, lat, schools */
 export type IndexRow = [string, string, string, string, number | null, number | null, number];

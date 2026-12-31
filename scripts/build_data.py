@@ -494,12 +494,15 @@ def own_averages(D):
 
     avg: from individual records where we hold them, else from district figures weighted by teachers. Where the state
     gives no staff counts the weights are schools, and New York's districts report medians, so those are marked g.
+    A state with neither can still show the one average its own agency reports (by: state), from state-averages.csv.
     st: the first step of posted schedules, weighted by schools, where they cover half the state's public schools.
     """
     out = {a: {} for a in STATE_NAMES}
     for r in rows(AGGREGATES):
         if r["geography"] == "place" and r["place"] in STATE_NAMES and r["role"] == "teacher" and r["subject"] == r["level"] == r["degree"] == r["band"] == "All":
             out[r["place"]]["avg"] = {"v": round(num(r["mean"])), "y": [r["school_year"]], "n": int(float(r["n"])), "by": "teachers", **({"x": 1} if "total" in r["pay_kind"] else {})}
+    official = SRC / "official-2026-12/state-averages.csv"   # one row per state and role; average_total only where the state gives no base pay
+    reported = {r["state"]: r for r in rows(official) if r["role"] == "teacher"} if official.exists() else {}
     schools_in = Counter()
     geo = sorted(p for p in (SRC / "nces").rglob("*") if re.search(r"geocode.*sch", p.name, re.I) and p.suffix.lower() in (".csv", ".txt"))[-1]
     sep = "|" if "|" in geo.open(errors="replace").readline() else ","
@@ -517,6 +520,10 @@ def own_averages(D):
                 out[a]["avg"] = {"v": round(sum(v * k for v, k, _ in counted) / n), "y": years([y for *_, y in counted]), "n": n, "by": "teachers", **({"g": 1} if PAID_KIND.get(a) == "median" else {})}
             else:
                 out[a]["avg"] = {"v": round(sum(c[0] * z for c, _, z in paid) / seen), "y": years([y for _, y, _ in paid]), "n": len(paid), "by": "districts", "g": 1}
+        if "avg" not in out[a] and a in reported:
+            r = reported[a]
+            base = num(r["average_pay"])
+            out[a]["avg"] = {"v": round(base or num(r["average_total"])), "y": [r["school_year"]], "n": int(num(r["staff"]) or 0), "by": "state", "u": r["page_url"], **({"g": 1} if r["kind"] == "median" else {}), **({} if base else {"x": 1})}
         first = [(d["p"]["teacher"]["b"][0], d["p"]["teacher"]["y"], max(d.get("z", 0), 1)) for d in D[a].values() if d.get("p", {}).get("teacher") and d["p"]["teacher"]["b"][0]]
         seen = sum(z for *_, z in first)
         if first and seen * 2 >= schools_in[a]:
