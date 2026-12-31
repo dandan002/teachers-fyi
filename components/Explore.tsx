@@ -298,7 +298,7 @@ export default function Explore() {
                 {teacherOnly && <button type="button" className="btn-line" onClick={() => change({ role: "teacher", grades: "" })}>All teachers</button>}
               </div>
             )}
-            {byRole ? found && <RoleFoot f={f} roles={roles!} onPick={(a) => pickPlace(`state|${a}`)} /> : <Foot f={f} state={state} v={v} us={us} detail={extra} />}
+            {byRole ? found && <RoleFoot f={f} roles={roles!} years={found.map((r) => r.place.y)} onPick={(a) => pickPlace(`state|${a}`)} /> : <Foot f={f} state={state} v={v} us={us} detail={extra} />}
           </section>
         </div>
       </main>
@@ -321,11 +321,11 @@ function jobText(f: Filters) {
   return f.grades && isTeacher(f.role) ? `${GRADES[f.grades] === GRADES.prek ? "pre-K and K" : GRADES[f.grades].toLowerCase()} ${job}` : job;
 }
 
-function RoleFoot({ f, roles, onPick }: { f: Filters; roles: RolePlaces; onPick: (a: string) => void }) {
+function RoleFoot({ f, roles, years, onPick }: { f: Filters; roles: RolePlaces; years: string[]; onPick: (a: string) => void }) {
   const others = roles.published[f.role] ?? [];
   return (
     <p className="foot">
-      Worked out from individual staff records, for all years taught. Open a place for its source.
+      Worked out from individual staff records, for all years taught. Open a place for its source.{new Set(years).size > 1 && ` School years run from ${yearRange(years)}, so some of the gap between places is timing.`}
       {others.length > 0 && <> These states publish only their own averages or medians for this job, so they aren&rsquo;t ranked here: {others.map((a, i) => <span key={a}>{i > 0 && ", "}<button type="button" className="link" onClick={() => onPick(a)}>{nameOf(a)}</button></span>)}.</>}
     </p>
   );

@@ -122,7 +122,7 @@ test("a role nobody reports shows nothing", () => {
 });
 test("each place's own page has every role it is listed for", () => {
   const p = JSON.parse(readFileSync("public/data/places.json", "utf8")) as RolePlaces;
-  expect(p.places.map((x) => x.id)).toEqual(["PA", "WA", "OK", "ND", "GA", "NYC", "CHI", "WI"]);
+  expect(p.places.map((x) => x.id)).toEqual(["PA", "WA", "OK", "ND", "GA", "NYC", "CHI", "WI", "NJ"]);
   for (const [role, by] of Object.entries(p.pay)) for (const id of Object.keys(by[""] ?? {})) {
     const a = p.places.find((x) => x.id === id)!.a, s = load(a);
     expect(!!s.detail?.[role as Role] || s.districts.some((d) => d.a?.[role as StaffRole]), `${id} ${role}`).toBe(true);

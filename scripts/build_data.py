@@ -314,13 +314,13 @@ def stipends():
 
 
 AGGREGATES = SRC / "records/pay-aggregates.csv.gz"
-FROM_RECORDS = ("WI",)              # districts read from the aggregates of staff records, not the state's own averages
+FROM_RECORDS = ("WI", "NJ")            # districts read from the aggregates of staff records, not the state's own averages
 
 
 def official(file, places):
     """New York City is shown citywide. Its numbered districts repeat the same staff from another year."""
     for r in rows(SRC / "official-2026-12" / file):
-        if (r["state"], r["did"]) not in places.numbered and not (r["state"] in FROM_RECORDS and file == "district-averages.csv"):
+        if (r["state"], r["did"]) not in places.numbered and r["state"] not in FROM_RECORDS:
             yield r
     if file in ("actual-pay.csv", "actual-pay-by-assignment.csv"):
         plain = file == "actual-pay.csv"
@@ -396,7 +396,7 @@ PAID_NOTE = {
     "TX": "Average base pay.",
     "CA": "Average place on the schedule, weighted by teachers.",
     "MA": "Total salaries divided by full-time positions.",
-    "NJ": "Median salary the state publishes.",
+    "NJ": "Yearly salary of staff at 95% time or more. The state doesn't say whether stipends are included.",
     "GA": "Total pay from July 2024 to June 2025, including extra pay, so it isn't comparable with states that report base pay. Staff paid under $40,000 (nurses $25,000) are left out as part-year.",
     "NY": "Annual salary of full-time staff.",
     "IL": "Chicago only. Annual salary of full-time positions on September 30, 2026.",
@@ -465,7 +465,7 @@ def assignments(district, places):
 
 # Places whose individual staff records we hold. A city district opens its own page.
 RECORDS = {"PA": ("Pennsylvania", "PA"), "WA": ("Washington", "WA"), "OK": ("Oklahoma", "OK"), "ND": ("North Dakota", "ND"), "GA": ("Georgia", "GA"),
-           "NYC": ("New York City", "NY"), "CHI": ("Chicago", "IL"), "WI": ("Wisconsin", "WI")}
+           "NYC": ("New York City", "NY"), "CHI": ("Chicago", "IL"), "WI": ("Wisconsin", "WI"), "NJ": ("New Jersey", "NJ")}
 
 
 def by_place(district_of, detail):
