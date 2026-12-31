@@ -1,5 +1,5 @@
 """Folders, downloads and small helpers shared by the loaders."""
-import json, os, re, subprocess, time, urllib.error, urllib.parse, urllib.request, urllib.robotparser
+import datetime, json, os, re, subprocess, time, urllib.error, urllib.parse, urllib.request, urllib.robotparser
 from pathlib import Path
 
 import pandas as pd
@@ -16,7 +16,18 @@ class Refused(Exception):
     """The site said no. Never retried another way."""
 
 
-_robots = {}
+_robots, _hours = {}, {}
+
+
+def visiting(robots):
+    """The hours (GMT, "HHMM") a site asks robots to keep to, or None."""
+    m = re.search(r"^\s*visit-time:\s*(\d{2}):?(\d{2})\s*-\s*(\d{2}):?(\d{2})", robots, re.I | re.M)
+    return m and (m[1] + m[2], m[3] + m[4])
+
+
+def open_now(hours, now=None):
+    now = now or datetime.datetime.now(datetime.timezone.utc).strftime("%H%M")
+    return not hours or (hours[0] <= now <= hours[1] if hours[0] <= hours[1] else now >= hours[0] or now <= hours[1])
 
 
 def allowed(url):
@@ -26,7 +37,9 @@ def allowed(url):
         for left in (2, 1, 0):
             try:
                 with urllib.request.urlopen(urllib.request.Request(f"https://{host}/robots.txt", headers={"User-Agent": UA}), timeout=30) as r:
-                    rp.parse(r.read().decode("utf8", "replace").splitlines())
+                    rules = r.read().decode("utf8", "replace")
+                rp.parse(rules.splitlines())
+                _hours[host] = visiting(rules)
                 break
             except urllib.error.HTTPError as e:
                 rp.parse(["User-agent: *", "Disallow: /"] if e.code in (401, 403) else [])
@@ -36,6 +49,8 @@ def allowed(url):
                     raise
                 time.sleep(3)
         _robots[host] = rp
+    if not open_now(_hours.get(host)):
+        raise Refused("{} asks for visits between {} and {} GMT".format(host, *_hours[host]))
     return _robots[host].can_fetch(UA, url)
 
 
