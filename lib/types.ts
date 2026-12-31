@@ -38,14 +38,20 @@ export type StateData = {
   paidUrl: string;
   postedNote: string;
   statewide?: Partial<Record<StaffRole, Posted & { n: string }>>;
+  /** Lists in r/{state}-{code}.json, and whether each holds medians or averages. */
+  detail?: Partial<Record<Role, "median" | "average">>;
   districts: District[];
 };
+/** district id, then grades ("" is every grade) */
+export type Detail = Record<string, Partial<Record<Grades, PaidRole>>>;
 export type StateRow = { n: string; a: string; avg: number; st: number; posted: number; paid: number; total: number };
 /** name, state, id, city, lon, lat, schools */
 export type IndexRow = [string, string, string, string, number | null, number | null, number];
 export type SchoolRow = [string, string]; // name, district id
 
-export type Role = StaffRole | "sped" | "biling";
+export type Subject = "elemclass" | "sped" | "biling" | "math" | "science" | "english" | "social" | "languages" | "arts" | "pe" | "cte";
+export type Role = StaffRole | Subject | "principal" | "asstprincipal" | "psychologist" | "speech" | "socialworker" | "ot" | "pt" | "coach" | "reading";
+export type Grades = "" | "prek" | "elem" | "middle" | "high" | "secondary";
 export type Filters = {
   loc: string; // "us" or a state code
   near: string; // city, about 30 miles around it
@@ -53,6 +59,7 @@ export type Filters = {
   district: string;
   school: string;
   role: Role;
+  grades: Grades; // teachers only
   degree: "" | Degree;
   min: number;
   exp: number; // years taught; -1 is everyone (paid only), 99 the top step

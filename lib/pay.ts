@@ -1,12 +1,34 @@
-import type { Band, Degree, District, Filters, PaidCell, PaidDegree, PaidRole, Posted, Role, StaffRole, StateData } from "./types";
+import type { Band, Degree, Detail, District, Filters, Grades, PaidCell, PaidDegree, PaidRole, Posted, Role, StaffRole, StateData, Subject } from "./types";
 
 export const DEFAULTS: Filters = {
-  loc: "us", near: "", county: "", district: "", school: "", role: "teacher", degree: "", min: 0, exp: 10, kind: "", metric: "avg",
+  loc: "us", near: "", county: "", district: "", school: "", role: "teacher", grades: "", degree: "", min: 0, exp: 10, kind: "", metric: "avg",
 };
 
-export const ROLES: Record<Role, string> = {
-  teacher: "Teacher", sped: "Special ed teacher", biling: "Bilingual teacher", counselor: "Counselor", librarian: "Librarian", nurse: "Nurse",
+const SUBJECTS: Record<Subject, string> = {
+  elemclass: "Elementary classroom", sped: "Special ed teacher", biling: "Bilingual or ESL teacher", math: "Math teacher", science: "Science teacher",
+  english: "English teacher", social: "Social studies teacher", languages: "World language teacher", arts: "Art or music teacher", pe: "PE or health teacher", cte: "Career and technical teacher",
 };
+export const ROLE_GROUPS: [string, Partial<Record<Role, string>>][] = [
+  ["Teachers", { teacher: "Teacher", ...SUBJECTS }],
+  ["Student support", {
+    counselor: "Counselor", librarian: "Librarian", nurse: "Nurse", psychologist: "Psychologist", speech: "Speech pathologist",
+    socialworker: "Social worker", ot: "Occupational therapist", pt: "Physical therapist", coach: "Instructional coach", reading: "Reading specialist",
+  }],
+  ["Leaders", { principal: "Principal", asstprincipal: "Assistant principal" }],
+];
+export const ROLES = Object.assign({}, ...ROLE_GROUPS.map(([, r]) => r)) as Record<Role, string>;
+export const GRADES: Record<Exclude<Grades, "">, string> = {
+  prek: "Pre-K and K", elem: "Elementary", middle: "Middle", high: "High", secondary: "Middle and high",
+};
+export const isTeacher = (r: Role) => r === "teacher" || Object.hasOwn(SUBJECTS, r);
+/** Medians or averages, for whichever list is showing. */
+export const paidKind = (s: StateData, f: Filters, detail: Detail | null) => (detail && s.detail?.[f.role]) || s.kind;
+/** Which detail file answers these filters, if the plain figures don't. */
+export function detailCode(f: Filters): Role | null {
+  if (isTeacher(f.role)) return f.role !== "teacher" || f.grades ? f.role : null;
+  return BASIC.includes(f.role) ? null : f.role;
+}
+const BASIC: Role[] = ["teacher", "counselor", "librarian", "nurse"];
 
 /** Lowest to highest, as schedules stack them. */
 export const DEGREES: Record<Degree, string> = {
@@ -43,8 +65,18 @@ export const usd = (n: number | null | undefined) => (n == null ? "–" : "$" + 
 export const kay = (n: number) => "$" + (n / 1000).toFixed(1) + "k";
 export const yearText = (y: string) => y.replace("-", "–");
 
-/** Special ed and bilingual teachers sit on the teacher schedule. */
-export const staffRole = (r: Role): StaffRole => (r === "sped" || r === "biling" ? "teacher" : r);
+/** Every subject sits on the teacher schedule. Null when no schedule we hold covers the role. */
+export const staffRole = (r: Role): StaffRole | null => (isTeacher(r) ? "teacher" : BASIC.includes(r) ? (r as StaffRole) : null);
+
+/** Paid figures for the role and grades: exactly those, or all teachers when the state doesn't split them. */
+export function paidOf(d: District, f: Filters, detail: Detail | null): { r: PaidRole; exact: boolean } | null {
+  if (detail) {
+    const r = detail[d.i]?.[isTeacher(f.role) ? f.grades : ""];
+    return r ? { r, exact: true } : null;
+  }
+  const role = staffRole(f.role), r = role && d.a?.[role];
+  return r ? { r, exact: !detailCode(f) } : null;
+}
 
 export type Figure = {
   pay: number;
@@ -78,17 +110,18 @@ export function paidCells(r: PaidRole, degree: Filters["degree"]) {
   const cells = r[same[degree] ?? (degree as PaidDegree)];
   return cells && { cells, exact: !same[degree] };
 }
-export function paidFigure(d: District, role: StaffRole, exp: number, degree: Filters["degree"]): Figure | null {
-  const r = d.a?.[role];
-  const got = r && paidCells(r, degree);
+export function paidFigure(d: District, f: Filters, exp: number, detail: Detail | null = null): Figure | null {
+  const paid = paidOf(d, f, detail);
+  const got = paid && paidCells(paid.r, f.degree);
   const cell: PaidCell | undefined = got?.cells[bandOf(exp)];
   if (!got || !cell) return null;
   let [lo, hi]: (number | null)[] = [cell[2] ?? null, cell[3] ?? null];
-  if (lo == null) {
+  // Averages have no spread of their own, so their bar runs across the bands instead.
+  if (lo == null && !BANDS.some((b) => got.cells[b]?.[2] != null) && got.cells.All?.[2] == null) {
     const all = BANDS.flatMap((b) => got.cells[b]?.[0] ?? []);
     if (all.length > 1) [lo, hi] = [Math.min(...all), Math.max(...all)];
   }
-  return { pay: cell[0], guess: !got.exact, lo, hi, year: d.ay ?? "", staff: cell[1] };
+  return { pay: cell[0], guess: !got.exact || !paid!.exact, lo, hi, year: d.ay ?? "", staff: cell[1] };
 }
 const hasDegrees = (r: PaidRole) => !!(r.b || r.m || r.s || r.d);
 
@@ -100,18 +133,18 @@ export type Offers = {
   bands: boolean[]; // the same for paid figures
   degrees: boolean;
 };
-export function offers(s: StateData, role: Role): Offers {
-  const r = staffRole(role);
+export function offers(s: StateData, f: Filters, detail: Detail | null = null): Offers {
+  const r = staffRole(f.role);
   let posted = 0, paid = 0, degrees = false;
   const steps = STEPS.map(() => 0), bands = BANDS.map(() => 0);
-  const schedules = s.districts.flatMap((d) => d.p?.[r] ?? []);
-  if (!schedules.length && s.statewide?.[r]) schedules.push(s.statewide[r]);
+  const schedules = r ? s.districts.flatMap((d) => d.p?.[r] ?? []) : [];
+  if (r && !schedules.length && s.statewide?.[r]) schedules.push(s.statewide[r]);
   for (const p of schedules) {
     posted++;
     p.b.forEach((v, i) => { if (v != null) steps[i]++; });
   }
   for (const d of s.districts) {
-    const a = d.a?.[r];
+    const a = paidOf(d, f, detail)?.r;
     if (!a) continue;
     paid++;
     BANDS.forEach((b, i) => { if (a.a?.[b]) bands[i]++; });
@@ -129,9 +162,10 @@ export function nearest(exp: number, years: number[], has: boolean[]): number {
 }
 
 /** Posted schedules answer first unless paid figures cover far more districts. */
-export function pickKind(f: Filters, o: Offers): "posted" | "paid" {
+export function pickKind(f: Filters, o: Offers, exact = false): "posted" | "paid" {
   if (f.kind && o[f.kind]) return f.kind;
   if (!o.paid) return "posted";
+  if (exact) return "paid"; // asked for a subject or grades this state does split out
   return o.posted * 2 >= o.paid ? "posted" : "paid";
 }
 
@@ -172,9 +206,9 @@ export function thirdOf(sorted: number[]): (pay: number) => 0 | 1 | 2 {
   };
 }
 
-export function view(s: StateData, f: Filters): View {
-  const o = offers(s, f.role);
-  const kind = pickKind(f, o);
+export function view(s: StateData, f: Filters, detail: Detail | null = null): View {
+  const o = offers(s, f, detail);
+  const kind = pickKind(f, o, !!detail);
   const role = staffRole(f.role);
   const exp = kind === "posted" ? nearest(f.exp, STEPS, o.steps)
     : f.exp < 0 ? -1 : o.bands[BANDS.indexOf(bandOf(f.exp))] ? f.exp : nearest(f.exp, BAND_YEARS, o.bands);
@@ -185,7 +219,7 @@ export function view(s: StateData, f: Filters): View {
     if (c) place = place.filter((d) => d.x != null && d.y != null && miles(c[0], c[1], d.x, d.y) <= NEAR_MILES);
   } else if (f.county) place = place.filter((d) => d.c === f.county);
   const found = place.flatMap((d) => {
-    const fig = kind === "posted" ? postedFigure(d.p?.[role], exp, f.degree) : paidFigure(d, role, exp, f.degree);
+    const fig = kind === "posted" ? postedFigure(role ? d.p?.[role] : undefined, exp, f.degree) : paidFigure(d, f, exp, detail);
     return fig && fig.pay >= f.min ? [{ d, f: fig }] : [];
   });
   found.sort((a, b) => b.f.pay - a.f.pay || a.d.n.localeCompare(b.d.n));

@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { DEFAULTS, nearest, thirdOf, paidFigure, postedFigure, view, yearRange } from "@/lib/pay";
+import { DEFAULTS, GRADES, ROLES, nearest, thirdOf, paidFigure, postedFigure, view, yearRange } from "@/lib/pay";
 import { fromQuery, toQuery } from "@/lib/url";
-import type { District, StateData } from "@/lib/types";
+import type { Detail, District, StateData } from "@/lib/types";
 
 const load = (s: string): StateData => JSON.parse(readFileSync(`public/data/d/${s}.json`, "utf8"));
 const states: { a: string }[] = JSON.parse(readFileSync("public/data/states.json", "utf8"));
@@ -23,7 +23,7 @@ test("years read off step order are marked, first and top are not", () => {
 });
 test("a lone librarian still counts", () => {
   const d: District = { i: "1", n: "A", ay: "2025-26", a: { librarian: { a: { All: [61000, 1] } } } };
-  expect(paidFigure(d, "librarian", -1, "")).toMatchObject({ pay: 61000, staff: 1 });
+  expect(paidFigure(d, { ...DEFAULTS, role: "librarian" }, -1)).toMatchObject({ pay: 61000, staff: 1 });
 });
 test("near a city keeps districts within 30 miles, best paid first", () => {
   const v = view(load("TX"), { ...DEFAULTS, loc: "TX", near: "Dallas" });
@@ -88,4 +88,35 @@ test("every lane has one figure per step, and never falls", () => {
       expect(v.length, d.n).toBe(10);
       expect(known, d.n).toEqual([...known].sort((x, y) => x - y));
     }
+});
+const detail = (a: string, code: string): Detail => JSON.parse(readFileSync(`public/data/r/${a}-${code}.json`, "utf8"));
+test("subjects and grades come from the state's own split", () => {
+  const f = { ...DEFAULTS, loc: "PA", role: "math" as const };
+  const math = view(load("PA"), f, detail("PA", "math"));
+  expect(math.kind).toBe("paid");
+  expect(math.hits.length).toBeGreaterThan(400);
+  expect(math.hits.some((h) => h.f.guess)).toBe(false);
+  const both = view(load("PA"), { ...f, grades: "middle" }, detail("PA", "math"));
+  expect(both.exp).toBe(-1); // subject with grades has no years
+  expect(both.hits.length).toBeGreaterThan(200);
+});
+test("a state with no split shows all teachers, marked", () => {
+  const v = view(load("OH"), { ...DEFAULTS, loc: "OH", role: "math" });
+  expect(v.hits.length).toBeGreaterThan(0);
+  expect(v.hits.every((h) => h.f.guess)).toBe(true);
+});
+test("a role nobody reports shows nothing", () => {
+  expect(view(load("OH"), { ...DEFAULTS, loc: "OH", role: "principal" }).hits).toEqual([]);
+});
+test("every detail file belongs to a known district and filter", () => {
+  for (const { a } of states) {
+    const s = load(a), ids = new Set(s.districts.map((d) => d.i));
+    for (const code of Object.keys(s.detail ?? {})) {
+      expect(Object.hasOwn(ROLES, code), code).toBe(true);
+      for (const [id, by] of Object.entries(detail(a, code))) {
+        if (!ids.has(id)) throw new Error(`${a} ${code} ${id}`);
+        for (const g of Object.keys(by)) if (g && !Object.hasOwn(GRADES, g)) throw new Error(g);
+      }
+    }
+  }
 });

@@ -2,9 +2,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import stateRows from "@/public/data/states.json";
 import { ask, flat } from "@/lib/ask";
-import { loadCounties, loadIndex, loadSchools, loadState, type Counties } from "@/lib/load";
-import { BAND_YEARS, bandOf, BANDS, bandText, bandWords, DEFAULTS, DEGREES, postedFigure, RAMP, ROLES, staffRole, STEPS, stepText, stepWords, THIRDS, usd, view as build, yearRange, yearText } from "@/lib/pay";
-import type { FilterKey, Filters, PlaceIndex, Role, SchoolRow, StateData, StateRow } from "@/lib/types";
+import { loadCounties, loadDetail, loadIndex, loadSchools, loadState, type Counties } from "@/lib/load";
+import { BAND_YEARS, bandOf, BANDS, bandText, bandWords, DEFAULTS, DEGREES, detailCode, GRADES, isTeacher, paidKind, postedFigure, RAMP, ROLE_GROUPS, ROLES, staffRole, STEPS, stepText, stepWords, THIRDS, usd, view as build, yearRange, yearText } from "@/lib/pay";
+import type { Detail, FilterKey, Filters, Grades, PlaceIndex, Role, SchoolRow, StateData, StateRow } from "@/lib/types";
 import { fromQuery, toQuery } from "@/lib/url";
 import { DistrictCard, StateCard } from "./Card";
 import Finder, { type Choice } from "./Finder";
@@ -28,6 +28,7 @@ export default function Explore() {
   const [selected, setSelected] = useState("");
   const [status, setStatus] = useState<"" | "busy" | "miss" | "failed">("");
   const [data, setData] = useState<{ s: StateData; c: Counties } | null>(null);
+  const [detail, setDetail] = useState<{ key: string; rows: Detail } | null>(null);
   const [broken, setBroken] = useState(false);
   const [index, setIndex] = useState<PlaceIndex | null>(null);
   const [schools, setSchools] = useState<{ a: string; rows: SchoolRow[] } | null>(null);
@@ -122,8 +123,20 @@ export default function Explore() {
 
   // ---- what to show ----
   const us = f.loc === "us";
-  const v = useMemo(() => (state ? build(state, f) : null), [state, f]);
-  const teacherOnly = staffRole(f.role) === "teacher";
+  const code = detailCode(f);
+  const need = state && code && state.detail?.[code] ? `${state.a}-${code}` : "";
+  const loadMore = useCallback(() => {
+    if (!need) return;
+    let live = true;
+    setBroken(false);
+    const [a, c] = need.split("-");
+    loadDetail(a, c).then((rows) => live && setDetail({ key: need, rows }), () => live && setBroken(true));
+    return () => { live = false; };
+  }, [need]);
+  useEffect(loadMore, [loadMore]);
+  const extra = need && detail?.key === need ? detail.rows : null;
+  const v = useMemo(() => (state && (!need || extra) ? build(state, f, extra) : null), [state, f, need, extra]);
+  const teacherOnly = isTeacher(f.role);
   const rows = useMemo<Row[]>(() => {
     if (us) {
       if (!teacherOnly) return [];
@@ -148,9 +161,10 @@ export default function Explore() {
 
   const ring = (...keys: FilterKey[]) => (keys.some((k) => said.includes(k)) ? " ringed" : "");
   const place = us ? "All states" : f.district && !f.school ? (state?.districts.find((d) => d.i === f.district)?.n ?? nameOf(f.loc)) : f.near ? `Near ${f.near}, ${f.loc}` : f.county ? `${f.county}, ${f.loc}` : nameOf(f.loc);
-  const wide = v?.kind === "paid" ? (state?.districts.some((d) => (d.a?.[staffRole(f.role)]?.a?.All?.length ?? 0) > 2) ? "Middle half of staff" : v.offers.bands.some(Boolean) ? "Lowest to highest band" : "") : rows.some((r) => r.hi != null) ? "Start to top" : "";
+  const wide = v?.kind === "paid" ? (state?.districts.some((d) => v.hits.length > 0 && paidKind(state, f, extra) === "median" && (d.a?.teacher?.a?.All?.length ?? 0) > 2) ? "Middle half of staff" : v.offers.bands.some(Boolean) ? "Lowest to highest band" : "") : rows.some((r) => r.hi != null) ? "Start to top" : "";
   const amounts = f.min && !AMOUNTS.includes(f.min) ? [...AMOUNTS, f.min].sort((a, b) => a - b) : AMOUNTS;
-  const sw = v?.kind === "posted" ? state?.statewide?.[staffRole(f.role)] : undefined;
+  const onSchedule = staffRole(f.role);
+  const sw = v?.kind === "posted" && onSchedule ? state?.statewide?.[onSchedule] : undefined;
   const swPay = sw && v ? postedFigure(sw, v.exp, f.degree) : null;
 
   const count = us
@@ -189,7 +203,8 @@ export default function Explore() {
         )}
         <div className="filters">
           <Finder label="Place" value={place} ringed={said.includes("loc")} placeholder="State, city, county or district" find={findPlace} onOpen={wantIndex} onPick={pickPlace} />
-          <Pick label="Role" ring={ring("role")} value={f.role} onChange={(x) => change({ role: x as Role })} options={Object.entries(ROLES)} />
+          <Pick label="Role" ring={ring("role")} value={f.role} onChange={(x) => change({ role: x as Role, ...(isTeacher(x as Role) ? {} : { grades: "" }) })} groups={ROLE_GROUPS.map(([t, r]) => [t, Object.entries(r)])} />
+          <Pick label="Grades" ring={ring("grades")} disabled={!teacherOnly} value={f.grades} onChange={(x) => change({ grades: x as Grades })} options={[["", "Any"], ...Object.entries(GRADES)]} />
           <Finder label="School" value={f.school || "Any"} ringed={said.includes("school")} disabled={us} placeholder="School name" find={findSchool} onOpen={wantSchools} onPick={pickSchool} />
           <Pick label="Education" ring={ring("degree")} value={f.degree} onChange={(x) => change({ degree: x as Filters["degree"] })} options={[["", "Any"], ...Object.entries(DEGREES)]} />
           <Pick label="Pays at least" ring={ring("min")} value={String(f.min)} onChange={(x) => change({ min: Number(x) })} options={[["0", "Any"], ...amounts.map((n) => [String(n), usd(n)] as [string, string])]} />
@@ -217,10 +232,10 @@ export default function Explore() {
           <section aria-label="Map" className="map">
             {us ? <UsMap states={ALL} metric={f.metric} min={teacherOnly ? f.min : 0} onPick={pickState} />
               : state && v ? <StateMap key={f.loc} name={nameOf(f.loc)} counties={data!.c} districts={state.districts} view={v} focus={[f.near, f.county, f.district].join("|")} selected={selected} cardHeight={cardHeight} onPick={setSelected} />
-                : broken ? <p className="wait">{nameOf(f.loc)} didn&rsquo;t load. <button type="button" className="link" onClick={() => loadPlace(f.loc)}>Try again</button></p> : <p className="wait">Loading {nameOf(f.loc)}</p>}
+                : broken ? <p className="wait">{nameOf(f.loc)} didn&rsquo;t load. <button type="button" className="link" onClick={() => { loadPlace(f.loc); loadMore(); }}>Try again</button></p> : <p className="wait">Loading {nameOf(f.loc)}</p>}
             {!us && <button type="button" className="btn-line back" onClick={() => pickPlace("state|us")}>All states</button>}
             <div className="legend">{legend.map((g) => <span key={g.t}><i style={{ background: g.c }} />{g.t}</span>)}</div>
-            {chosen && v && state && <DistrictCard ref={cardRef} d={chosen} f={f} view={v} state={state} onClose={() => setSelected("")} />}
+            {chosen && v && state && <DistrictCard ref={cardRef} d={chosen} f={f} detail={extra} view={v} state={state} onClose={() => setSelected("")} />}
             {chosenState && <StateCard s={chosenState} metric={f.metric} onClose={() => setSelected("")} />}
           </section>
           <section aria-label="Results" className="results">
@@ -240,7 +255,7 @@ export default function Explore() {
               <Results rows={rows} selected={selected} onPick={pickRow}
                 columns={us ? ["State", f.metric === "avg" ? "Average" : "Starting", "Starting to average"] : ["District", v!.kind === "posted" ? stepWords(v!.exp) : bandWords(bandOf(v!.exp)), wide]} />
             )}
-            <Foot f={f} state={state} v={v} us={us} />
+            <Foot f={f} state={state} v={v} us={us} detail={extra} />
           </section>
         </div>
       </main>
@@ -248,28 +263,32 @@ export default function Explore() {
   );
 }
 
-function Pick({ label, value, options, ring, onChange }: { label: string; value: string; options: [string, string][]; ring: string; onChange: (v: string) => void }) {
+function Pick({ label, value, options = [], groups, disabled, ring, onChange }: { label: string; value: string; options?: [string, string][]; groups?: [string, [string, string][]][]; disabled?: boolean; ring: string; onChange: (v: string) => void }) {
+  const list = (o: [string, string][]) => o.map(([k, t]) => <option key={k} value={k}>{t}</option>);
   return (
-    <label className={"pick" + ring}>{label} <select value={value} onChange={(e) => onChange(e.target.value)}>{options.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select><Chevron /></label>
+    <label className={"pick" + ring + (disabled ? " off" : "")}>{label} <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+      {groups ? groups.map(([t, o]) => <optgroup key={t} label={t}>{list(o)}</optgroup>) : list(options)}
+    </select><Chevron /></label>
   );
 }
 
-function Foot({ f, state, v, us }: { f: Filters; state: StateData | null; v: ReturnType<typeof build> | null; us: boolean }) {
+function Foot({ f, state, v, us, detail }: { detail: Detail | null; f: Filters; state: StateData | null; v: ReturnType<typeof build> | null; us: boolean }) {
   if (us) return <p className="foot">NEA figures for all teachers. Role, degree and years apply once you pick a state. <a href={NEA} target="_blank" rel="noreferrer">Source</a></p>;
   if (!state || !v) return null;
   const guess = v.hits.some((h) => h.f.guess);
   const out: string[] = [];
   if (v.kind === "posted") {
     out.push("What the schedule says, before stipends.");
-    if (f.role === "sped" || f.role === "biling") out.push("These teachers are on the teacher schedule, and many districts add a stipend.");
+    if (detailCode(f)) out.push(f.role === "sped" || f.role === "biling" ? "These teachers are on the teacher schedule, and many districts add a stipend." : "Every subject and grade is on the same teacher schedule.");
     if (guess) out.push(f.degree && f.degree !== "b" ? "≈ means the schedule has no lane for this education, so it shows the closest one below, or years counted from step order." : "≈ means years counted from step order, or the closest lane to a bachelor's.");
     if (v.offers.posted && !v.offers.steps[STEPS.indexOf(10)] && !state.postedNote) out.push("Its source lists only some years, so the rest are off.");
     if (state.postedNote) out.push(state.postedNote);
   } else {
-    out.push(`${state.kind === "median" ? "Median" : "Average"} of what staff were paid.`);
-    if (f.role === "sped" || f.role === "biling") out.push("Covers all teachers.");
-    if (guess) out.push(v.offers.degrees ? "≈ leaves out extra credits, which paid figures don't split." : "≈ covers all education levels, because this state doesn't split them.");
-    if (!v.offers.bands.some(Boolean)) out.push("This state doesn't split pay by years taught.");
+    out.push(`${paidKind(state, f, detail) === "median" ? "Median" : "Average"} of what staff were paid.`);
+    const all = !!detailCode(f) && !detail;
+    if (all) out.push(`≈ covers all teachers, because this state doesn't split pay by ${f.role === "teacher" ? "grades" : f.grades ? "subject or grades" : "subject"}.`);
+    if (guess && !all) out.push(v.offers.degrees ? "≈ leaves out extra credits, which paid figures don't split." : "≈ covers all education levels, because this state doesn't split them.");
+    if (!v.offers.bands.some(Boolean)) out.push(detail && f.grades && f.role !== "teacher" ? "Subject and grades together aren't split by years or education." : "This state doesn't split these figures by years taught.");
     if (state.paidNote) out.push(state.paidNote);
   }
   if (f.school) out.push("Schools pay on their district's schedule.");

@@ -23,6 +23,12 @@ const cases: [string, Partial<Filters>][] = [
   ["PhD in Ohio with 40 years", { loc: "OH", degree: "d", exp: 99 }],
   ["master's plus 30 credits in Connecticut, 17 years", { loc: "CT", degree: "m30", exp: 15 }],
   ["bachelor's and 15 years in Kentucky", { loc: "KY", degree: "b", exp: 15 }],
+  ["middle school math near Pittsburgh", { role: "math", grades: "middle", loc: "PA", near: "Pittsburgh" }],
+  ["3rd grade teacher in Tulsa", { role: "teacher", grades: "elem", loc: "OK", near: "Tulsa" }],
+  ["assistant principals in Texas", { role: "asstprincipal", loc: "TX", grades: "" }],
+  ["school psychologist, Seattle", { role: "psychologist", loc: "WA" }],
+  ["high school English in Pennsylvania", { role: "english", grades: "high", loc: "PA" }],
+  ["kindergarten teacher near Houston", { role: "teacher", grades: "prek", loc: "TX", near: "Houston" }],
   ["5 years, West Virginia", { loc: "WV", exp: 5, near: "" }],
 ];
 test.each(cases)("%s", async (q, want) => {

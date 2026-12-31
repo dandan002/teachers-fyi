@@ -268,7 +268,7 @@ def paid():
     """Actual pay: state staff files (medians) and state-published district averages."""
     out = defaultdict(dict)
     names = {}
-    degree = {"All": "a", "BA": "b", "MA": "m", "EDS": "s", "PHD": "d"}
+    degree = DEGREE
     for r in rows(SRC / "official-2026-12/actual-pay.csv"):
         v, d = num(r["median"]), degree.get(r["degree"])
         if v and d and r["role"] in ROLES and r["band"] in BANDS:
@@ -333,6 +333,39 @@ STATEWIDE = {"NC": "State schedule", "AL": "State minimum", "MS": "State minimum
 PAID_URL = json.loads((ROOT / "scripts/paid-sources.json").read_text())
 
 
+# Teachers by subject and grades, and other staff. File codes match ROLES and GRADES in lib/pay.ts.
+SUBJECTS = {"Elementary classroom": "elemclass", "Special education": "sped", "Bilingual/ESL": "biling", "Math": "math", "Science": "science",
+            "English": "english", "Social studies": "social", "World languages": "languages", "Arts/music": "arts", "PE/health": "pe", "Career/technical": "cte"}
+STAFF = {"principal": "principal", "assistant principal": "asstprincipal", "psychologist": "psychologist", "speech pathologist": "speech",
+         "social worker": "socialworker", "occupational therapist": "ot", "physical therapist": "pt", "instructional coach": "coach",
+         "reading specialist": "reading"}
+LEVELS = {"PreK-K": "prek", "Elementary": "elem", "Middle": "middle", "High": "high", "Secondary": "secondary"}
+DEGREE = {"All": "a", "BA": "b", "MA": "m", "EDS": "s", "PHD": "d"}
+
+
+def assignments(district):
+    """state -> code -> district id -> grades ("" is all of them) -> degree -> band -> cell"""
+    out, medians = defaultdict(lambda: defaultdict(dict)), defaultdict(set)
+    for r in rows(SRC / "official-2026-12/actual-pay-by-assignment.csv"):
+        teacher = r["role"] == "teacher"
+        code = "teacher" if teacher and r["subject"] == "All" else SUBJECTS.get(r["subject"]) if teacher else STAFF.get(r["role"])
+        level = "" if r["level"] == "All" else LEVELS.get(r["level"])
+        deg, v = DEGREE.get(r["degree"]), num(r["median"]) or num(r["mean"])
+        if not code or level is None or not deg or not v or r["band"] not in BANDS or (level and not teacher) or not 18500 <= v <= 400000:
+            continue
+        medians[r["state"], code].add(bool(num(r["median"])))
+        n = num(r["n"]) or num(r["fte"])
+        cell = [round(v), max(1, round(n)) if n else None]
+        if num(r["p25"]) and num(r["p75"]) and num(r["p25"]) < num(r["p75"]):
+            cell += [round(num(r["p25"])), round(num(r["p75"]))]
+        d = district(r["state"], r["did"], r["district"], r["county"], r["school_year"])
+        out[r["state"]][code].setdefault(d["i"], {}).setdefault(level, {}).setdefault(deg, {})[r["band"]] = cell
+    mixed = [k for k, v in medians.items() if len(v) > 1]
+    if mixed:
+        sys.exit(f"Medians and averages mixed in one list: {mixed}")
+    return out, {k: "median" if True in v else "average" for k, v in medians.items()}
+
+
 def main():
     places = Places()
     best, (pay, names) = posted(), paid()
@@ -365,6 +398,22 @@ def main():
             d = district(k[0], k[1], name, county, own=True)
         d["a"], d["ay"] = pay[k], year
 
+    owner = {}                               # state file id -> the district it became
+    for k in pay:
+        for key in (places.match(k[0], k[1], names[k][0], names[k][1]), f"{k[0]}-{k[1]}"):
+            if key in D[k[0]] and (k[0], key) not in owner.values():
+                owner[k] = (k[0], key)
+                break
+
+    def agency(state, did, name, county, year):
+        if (state, did) not in owner:
+            owner[state, did] = (state, district(state, did, name, county)["i"])
+        d = D[state][owner[state, did][1]]
+        d.setdefault("ay", year)
+        return d
+
+    detail, detail_kind = assignments(agency)
+
     chosen = {}
     for (state, did, name, role, year, origin), (rec, size, county) in best.items():
         if did in STATEWIDE and did == state:
@@ -396,6 +445,12 @@ def main():
         ds = sorted(D[a].values(), key=lambda d: d["n"])
         np, na = sum("p" in d for d in ds), sum("a" in d for d in ds)
         meta = {"a": a, "kind": PAID_KIND.get(a, "average"), "paidNote": PAID_NOTE.get(a, ""), "paidUrl": PAID_URL.get(a, ""), "postedNote": POSTED_NOTE.get(a, "")}
+        if detail[a]:
+            meta["detail"] = {}
+            (OUT / "r").mkdir(exist_ok=True)
+            for code, by in sorted(detail[a].items()):
+                meta["detail"][code] = detail_kind[a, code]
+                dump(OUT / "r" / f"{a}-{code}.json", by)
         if statewide[a]:
             meta["statewide"] = statewide[a]
         dump(OUT / "d" / f"{a}.json", {**meta, "districts": ds})

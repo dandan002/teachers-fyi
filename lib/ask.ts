@@ -1,5 +1,5 @@
-import { DEFAULTS, STEPS, TOP } from "./pay";
-import type { FilterKey, Filters, PlaceIndex, SchoolRow } from "./types";
+import { DEFAULTS, isTeacher, STEPS, TOP } from "./pay";
+import type { FilterKey, Filters, Grades, PlaceIndex, Role, SchoolRow } from "./types";
 
 /**
  * Turns a sentence into filters by matching words. A language model will take
@@ -13,6 +13,38 @@ const REGIONS: [RegExp, string, string][] = [
   [/\bbay area\b/i, "CA", "Oakland"],
   [/\bphilly\b/i, "PA", "Philadelphia"],
   [/\bpuget sound\b/i, "WA", "Seattle"],
+];
+/** First match wins, so the longer names come before the words inside them. */
+const ROLE_WORDS: [RegExp, Role][] = [
+  [/\b(assistant|vice|deputy)[- ]principals?\b/i, "asstprincipal"],
+  [/\bprincipals?\b/i, "principal"],
+  [/psychologists?\b/i, "psychologist"],
+  [/\bspeech\b|\bSLPs?\b/i, "speech"],
+  [/social workers?\b/i, "socialworker"],
+  [/[Oo]ccupational therapists?\b|\bOTs?\b/, "ot"],
+  [/physical therapists?\b/i, "pt"],
+  [/instructional coach(es)?\b|teacher coach/i, "coach"],
+  [/reading (specialist|coach|teacher)s?\b/i, "reading"],
+  [/counsell?ors?\b/i, "counselor"],
+  [/librarians?\b|media specialist/i, "librarian"],
+  [/\bnurses?\b/i, "nurse"],
+  [/special[ -]ed(ucation)?|\bsped\b/i, "sped"],
+  [/bilingual|dual[- ]language|\bES[LO]L?\b|\bELL\b/i, "biling"],
+  [/\bmath(s|ematics)?\b|algebra|calculus|geometry/i, "math"],
+  [/social studies|\b(history|civics)\b/i, "social"],
+  [/\b(science|biology|chemistry|physics)\b/i, "science"],
+  [/\b(world|foreign) languages?\b|\b(spanish|french|german|latin|mandarin) teachers?\b/i, "languages"],
+  [/\bEnglish\b|language arts|\bELA\b/i, "english"],
+  [/\b(art|arts|music|band|choir|theater|drama)\b/i, "arts"],
+  [/\bP\.?E\.?\b|\b[Pp]hysical education\b|\bgym\b|\b[Hh]ealth teachers?\b/, "pe"],
+  [/\bCTE\b|career (and |& )?tech|vocational|shop teacher/i, "cte"],
+];
+const GRADE_WORDS: [RegExp, Grades][] = [
+  [/\b(pre-?k|preschool|kindergarten|kinder)\b/i, "prek"],
+  [/\b(elementary|primary|grade)[- ]school\b|\belementary\b/i, "elem"],
+  [/\b(middle|junior)[- ](school|high|grades)\b/i, "middle"],
+  [/\bhigh[- ]school\b/i, "high"],
+  [/\bsecondary\b/i, "secondary"],
 ];
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const has = (q: string, words: string) => new RegExp(`(^|[^a-z0-9])${esc(words)}($|[^a-z0-9])`, "i").test(q);
@@ -34,12 +66,15 @@ export async function ask(
   const said = new Set<FilterKey>();
   const set = <K extends FilterKey>(k: K, v: Filters[K]) => { f[k] = v; said.add(k); };
 
-  // Role, degree, years, amount.
-  if (/special[ -]ed(ucation)?|\bsped\b/i.test(q)) set("role", "sped");
-  else if (/bilingual|dual[- ]language/i.test(q)) set("role", "biling");
-  else if (/counsell?ors?\b/i.test(q)) set("role", "counselor");
-  else if (/librarians?\b|media specialist/i.test(q)) set("role", "librarian");
-  else if (/\bnurses?\b/i.test(q)) set("role", "nurse");
+  // Role, grades, degree, years, amount.
+  const role = ROLE_WORDS.find(([r]) => r.test(q));
+  if (role) set("role", role[1]);
+  if (isTeacher(f.role)) {
+    const g = GRADE_WORDS.find(([r]) => r.test(q));
+    const n = q.match(/\b(\d{1,2})(?:st|nd|rd|th)[- ]grade/i);
+    if (g) set("grades", g[1]);
+    else if (n) set("grades", +n[1] < 6 ? "elem" : +n[1] < 9 ? "middle" : "high");
+  }
 
   const plus = /(\+|plus|and)\s*\d{2}\b(?!\s*(years?|yrs?|k\b|,))/i.test(q);
   if (/\b(doctorate|doctoral|ph\.?\s?d|ed\.?\s?d)\b/i.test(q)) set("degree", "d");
@@ -49,7 +84,7 @@ export async function ask(
 
   const y = q.match(new RegExp(`\\b(\\d{1,2}|${Object.keys(NUMBERS).join("|")})\\+?[- ]?(years?|yrs?)\\b`, "i"));
   if (y) set("exp", stepFor(NUMBERS[y[1].toLowerCase()] ?? Number(y[1])));
-  else if (/first[- ]year|new teachers?|new (counselors?|librarians?|nurses?)|just starting|starting/i.test(q)) set("exp", 0);
+  else if (/first[- ]year|new teachers?|new (counselors?|librarians?|nurses?|principals?|\w+ teachers?)|just starting|starting/i.test(q)) set("exp", 0);
   else if (/a decade/i.test(q)) set("exp", 10);
   else if (/veteran|top step|most experienced/i.test(q)) set("exp", TOP);
 
@@ -100,7 +135,8 @@ async function place(
     cities.set(k, { city, state, schools: (was?.schools ?? 0) + schools });
   }
   const best = [...cities.values()].sort((a, b) => b.city.length - a.city.length || b.schools - a.schools);
-  const placed = (c: string) => new RegExp(` (near|around|in|at|by|outside|from) (the )?${esc(flat(c))} `).test(text);
+  const placed = (c: string) => new RegExp(` (near|around|in|at|by|outside|from) (the )?${esc(flat(c))} `).test(text)
+    || new RegExp(`,\\s*${esc(c)}\\b`, "i").test(q);
 
   for (const c of best.slice(0, 3)) {
     const at = text.indexOf(` ${flat(c.city)} `) + 1;

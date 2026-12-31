@@ -43,10 +43,11 @@ main{margin:0 12px;background:var(--surface);border-radius:20px;padding:24px 28p
 .pick{position:relative;display:inline-flex;align-items:center;gap:6px;height:40px;border-radius:999px;background:var(--chip);border:1px solid transparent;padding:0 12px 0 16px;color:var(--ink-2);font-size:13px;white-space:nowrap}
 .pick:hover:not(:disabled),.pick:focus-within{border-color:var(--line-focus)}
 .pick:disabled{color:var(--mute)}
-.pick:disabled b{color:var(--mute)}
+.pick:disabled b,.pick.off,.pick.off select{color:var(--mute);opacity:1}
+.pick.off:hover{border-color:transparent}
 .pick b,.pick select{font-weight:500;color:var(--ink)}
 .pick b{max-width:190px;overflow:hidden;text-overflow:ellipsis}
-.pick select{height:38px;border:0;outline:0;background:none;appearance:none;-webkit-appearance:none;margin-right:-20px;padding:0 20px 0 0;cursor:pointer;font-size:13px}
+.pick select{height:38px;max-width:210px;text-overflow:ellipsis;border:0;outline:0;background:none;appearance:none;-webkit-appearance:none;margin-right:-20px;padding:0 20px 0 0;cursor:pointer;font-size:13px}
 .pick svg{flex:none;pointer-events:none}
 .ringed{box-shadow:0 0 0 1.5px var(--ink)}
 .years{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mute)}

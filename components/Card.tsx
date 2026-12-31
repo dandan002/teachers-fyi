@@ -1,7 +1,7 @@
 "use client";
 import { forwardRef } from "react";
-import { BANDS, bandOf, bandText, DEGREES, kay, paidCells, postedFigure, postedLane, RAMP, staffRole, STEPS, stepText, usd, yearText, type View } from "@/lib/pay";
-import type { District, Filters, StateData, StateRow } from "@/lib/types";
+import { BANDS, bandOf, bandText, DEGREES, kay, paidCells, paidOf, postedFigure, paidKind, postedLane, RAMP, ROLES, staffRole, STEPS, stepText, usd, yearText, type View } from "@/lib/pay";
+import type { Detail, District, Filters, StateData, StateRow } from "@/lib/types";
 import { Close } from "./Icons";
 
 type Bar = { v: number | null; t: string; on: boolean };
@@ -20,11 +20,12 @@ const Bars = ({ bars }: { bars: Bar[] }) => {
   );
 };
 
-export const DistrictCard = forwardRef<HTMLDivElement, { d: District; f: Filters; view: View; state: StateData; onClose: () => void }>(
-  function DistrictCard({ d, f, view, state, onClose }, ref) {
+export const DistrictCard = forwardRef<HTMLDivElement, { d: District; f: Filters; detail: Detail | null; view: View; state: StateData; onClose: () => void }>(
+  function DistrictCard({ d, f, detail, view, state, onClose }, ref) {
     const role = staffRole(f.role);
-    const posted = d.p?.[role], paid = d.a?.[role];
-    const who = role === "teacher" ? "Teachers" : { counselor: "Counselors", librarian: "Librarians", nurse: "Nurses" }[role];
+    const posted = role ? d.p?.[role] : undefined, paid = paidOf(d, f, detail)?.r;
+    const kind = paidKind(state, f, detail);
+    const who = (f.role === "elemclass" ? "Elementary classroom teacher" : ROLES[detail ? f.role : (role ?? f.role)]) + "s";
     const cells = paid && paidCells(paid, f.degree)?.cells;
     const all = paid?.a?.All;
     let bars: Bar[] = [], year = "", also = "", note = "", href = "";
@@ -35,11 +36,11 @@ export const DistrictCard = forwardRef<HTMLDivElement, { d: District; f: Filters
       bars = show.map((y) => ({ v: lane.found[STEPS.indexOf(y)], t: stepText(y) + (y && y < 99 ? " yr" : ""), on: y === view.exp }));
       year = `${yearText(posted.y)} schedule, ${DEGREES[lane.degree].toLowerCase()}`;
       href = posted.u;
-      if (all) also = `${who} here were paid ${usd(all[0])}${state.kind === "median" ? " at the median" : " on average"} in ${yearText(d.ay ?? "")}.`;
+      if (all) also = `${who} here were paid ${usd(all[0])}${kind === "median" ? " at the median" : " on average"} in ${yearText(d.ay ?? "")}.`;
     } else if (view.kind === "paid" && cells) {
       bars = BANDS.filter((b) => cells[b]).map((b) => ({ v: cells[b]![0], t: bandText(b), on: b === bandOf(view.exp) }));
       if (bars.length < 2) bars = [];
-      year = `${state.kind === "median" ? "Median" : "Average"} paid in ${yearText(d.ay ?? "")}`;
+      year = `${kind === "median" ? "Median" : "Average"} paid in ${yearText(d.ay ?? "")}`;
       href = state.paidUrl;
       const start = postedFigure(posted, 0, f.degree);
       if (start) also = `Its ${yearText(posted!.y)} schedule starts at ${usd(start.pay)}.`;

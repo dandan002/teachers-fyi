@@ -13,7 +13,7 @@ npm run build      # static site in out/
 
 - `app/`, `components/`: the Explore page. Next.js, exported as static files. The maps are SVG drawn with d3.
 - `lib/pay.ts`: filters to figures. `lib/ask.ts`: a sentence to filters, by matching words. `lib/url.ts`: filters to a shareable link.
-- `public/data/`: what the page loads. `states.json` (state averages), `d/TX.json` (one file per state), `s/TX.json` (schools), `index.json` (place search).
+- `public/data/`: what the page loads. `states.json` (state averages), `d/TX.json` (one file per state), `r/TX-principal.json` (subjects, grades and other staff, where a state splits them), `s/TX.json` (schools), `index.json` (place search).
 - `public/geo/`: county shapes per state, from `node scripts/build_geo.mjs`.
 - `scripts/build_data.py`: rebuilds `public/data/` from the collected pay files. Point `PAY_DATA` at them. They stay out of this repository, because some list individual staff.
 

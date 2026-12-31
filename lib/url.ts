@@ -1,5 +1,5 @@
-import { DEFAULTS, DEGREES, ROLES, TOP } from "./pay";
-import type { Degree, Filters, Role } from "./types";
+import { DEFAULTS, DEGREES, GRADES, isTeacher, ROLES, TOP } from "./pay";
+import type { Degree, Filters, Grades, Role } from "./types";
 
 /** Filters live in the address bar, so any view can be shared. */
 export function toQuery(f: Filters, q = ""): string {
@@ -21,6 +21,8 @@ export function fromQuery(search: string, states: string[]): { f: Filters; q: st
   }
   const role = text("role");
   if (Object.hasOwn(ROLES, role)) f.role = role as Role;
+  const grades = text("grades");
+  if (Object.hasOwn(GRADES, grades) && isTeacher(f.role)) f.grades = grades as Grades;
   const degree = text("degree");
   if (Object.hasOwn(DEGREES, degree)) f.degree = degree as Degree;
   const kind = text("kind");
