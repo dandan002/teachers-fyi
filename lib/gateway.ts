@@ -33,7 +33,11 @@ export async function readWith(model: Model, q: string, key: string, o: { ms: nu
       providerOptions: { gateway: { order: m.order, only: m.order, ...(o.keepNothing ? { zeroDataRetention: true } : {}), disallowPromptTraining: true } },
     }),
   });
-  if (!r.ok) throw new Error(`gateway ${r.status}`);
+  if (!r.ok) {
+    // The reason is for the scoring script. The site's own route drops it and never logs it.
+    const why = await r.json().catch(() => null) as { error?: { type?: string; message?: string } } | null;
+    throw new Error(`gateway ${r.status} ${why?.error?.type ?? ""} ${(why?.error?.message ?? "").slice(0, 240)}`.trim());
+  }
   const body = await r.json() as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
   let reading: Reading | null = null;
   try { reading = clean(JSON.parse(body.choices?.[0]?.message?.content ?? ""), q); } catch { /* not JSON */ }
