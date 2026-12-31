@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { bandOf, bandsOf, yearIn, DEFAULTS, GRADES, ROLES, nearest, rolePlaces, thirdOf, paidFigure, postedFigure, view, yearRange } from "@/lib/pay";
+import { bandOf, bandsOf, yearIn, DEFAULTS, GRADES, ROLES, nearest, ownFigure, paidSource, rolePlaces, thirdOf, usd, yearText, paidFigure, postedFigure, view, yearRange } from "@/lib/pay";
 import { fromQuery, toQuery } from "@/lib/url";
 import { laneOf, payAt, rowFor, toggle } from "@/lib/schedule";
 import type { Detail, Full, Role, RolePlaces, StaffRole, Sheet, District, StateData } from "@/lib/types";
@@ -51,7 +51,7 @@ test("the shipped data holds sensible pay, a source for every figure, and no ext
   for (const { a } of states) {
     const s = load(a);
     for (const d of s.districts) {
-      expect(Object.keys(d).every((k) => "i n c t x y z p a ay au an".split(" ").includes(k))).toBe(true);
+      expect(Object.keys(d).every((k) => "i n c t x y z p a ay au an o".split(" ").includes(k))).toBe(true);
       if (d.a) expect(s.paidUrl, a).toMatch(/^https?:/);
       for (const r of Object.values(d.p ?? {})) {
         expect(r.u, d.n).toMatch(/^https?:/);
@@ -106,6 +106,17 @@ test("all-teacher pay never stands in for one subject", () => {
   expect(view(load("TX"), f)).toMatchObject({ kind: "paid", hits: [] });
   expect(view(load("TX"), { ...f, role: "teacher", grades: "elem" }).hits).toEqual([]);
   expect(view(load("TX"), { ...f, kind: "posted" }).hits.length).toBeGreaterThan(0); // the shared schedule, when asked
+});
+test("the state's own figure sits beside staff records, each with its year", () => {
+  const nj = load("NJ"), f = { ...DEFAULTS, loc: "NJ" };
+  const d = nj.districts.find((x) => x.i === "3400750")!;
+  expect(ownFigure(nj, d, f)).toBe(`State-published median: ${usd(d.o!.teacher)} in ${yearText(nj.own!.y)}`);
+  expect(paidSource(nj, d, f).y).toBe(d.ay);
+  expect(ownFigure(nj, d, { ...f, role: "sped" })).toBeNull();
+  const admin = view(nj, { ...f, role: "admin" }, detail("NJ", "admin"));
+  expect(admin.hits.length).toBeGreaterThan(600);
+  expect(admin.hits.every((h) => h.f.year === nj.own!.y)).toBe(true);
+  expect(load("WI").districts.filter((x) => x.o).length).toBeGreaterThan(400);
 });
 test("one role across the country ranks only places with it, and extra pay last", () => {
   const place = (id: string, x?: 1) => ({ id, n: id, a: id, y: "2025-26", note: "", x });

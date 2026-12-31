@@ -316,11 +316,16 @@ def stipends():
 AGGREGATES = SRC / "records/pay-aggregates.csv.gz"
 FROM_RECORDS = ("WI", "NJ")            # districts read from the aggregates of staff records, not the state's own averages
 
+# What those states publish themselves, shown beside the records. Only: roles the records don't name.
+OWN = {"WI": {"kind": "average", "note": "Average contract salary of teachers at 95% time or more.", "only": [],
+              "url": "https://publicstaffreports.dpi.wi.gov/PubStaffReport/Public/PublicReport/TeacherSalaryReport"},
+       "NJ": {"kind": "median", "note": "Published by the state.", "only": ["admin", "support"], "url": "https://nj.gov/education/guide/2026tges.shtml"}}
+
 
 def official(file, places):
     """New York City is shown citywide. Its numbered districts repeat the same staff from another year."""
     for r in rows(SRC / "official-2026-12" / file):
-        if (r["state"], r["did"]) not in places.numbered and r["state"] not in FROM_RECORDS:
+        if (r["state"], r["did"]) not in places.numbered and (r["state"] not in FROM_RECORDS or file == "actual-pay-by-assignment.csv"):
             yield r
     if file in ("actual-pay.csv", "actual-pay-by-assignment.csv"):
         plain = file == "actual-pay.csv"
@@ -397,9 +402,9 @@ PAID_NOTE = {
     "CA": "Average place on the schedule, weighted by teachers.",
     "MA": "Total salaries divided by full-time positions.",
     "NJ": "Yearly salary of staff at 95% time or more. The state doesn't say whether stipends are included.",
-    "GA": "Total pay from July 2024 to June 2025, including extra pay, so it isn't comparable with states that report base pay. Staff paid under $40,000 (nurses $25,000) are left out as part-year.",
+    "GA": "Total pay from {date}, including extra pay, so it isn't comparable with states that report base pay. Staff paid under $40,000 (nurses $25,000) are left out as part-year.",
     "NY": "Annual salary of full-time staff.",
-    "IL": "Chicago only. Annual salary of full-time positions on September 30, 2026.",
+    "IL": "Chicago only. Annual salary of full-time positions on {date}.",
     "DE": "Total salary of full-time staff.",
     "SD": "From the state's district profiles.",
     "PA": "Annual salary of full-time staff.",
@@ -468,6 +473,20 @@ RECORDS = {"PA": ("Pennsylvania", "PA"), "WA": ("Washington", "WA"), "OK": ("Okl
            "NYC": ("New York City", "NY"), "CHI": ("Chicago", "IL"), "WI": ("Wisconsin", "WI"), "NJ": ("New Jersey", "NJ")}
 
 
+def record_dates():
+    """The day or months each place's records cover, as its basis says, so the notes follow each new file."""
+    day = r"[A-Z][a-z]+ (?:\d{1,2}, )?20\d\d"
+    found = {}
+    for r in rows(AGGREGATES):
+        if r["geography"] == "place" and r["place"] not in found:
+            m = re.search(f"{day}(?: to {day})?", r["basis"])
+            found[r["place"]] = m.group(0) if m else ""
+    for id in ("GA", "CHI", "NYC"):
+        if not found.get(id):
+            sys.exit(f"No date in the basis of {id}'s records")
+    return found
+
+
 def by_place(district_of, detail):
     """One figure per role and place, straight from the aggregates of individual records. Published averages are only named."""
     places, pay = {}, defaultdict(lambda: defaultdict(dict))
@@ -522,6 +541,7 @@ def main():
             D[state][key] = d
         return D[state][key]
 
+    dates = record_dates()
     for k in pay:
         name, county, year = names[k]
         d = district(k[0], k[1], name, county)
@@ -529,7 +549,7 @@ def main():
             d = district(k[0], k[1], name, county, own=True)
         d["a"], d["ay"] = pay[k], year
         if k == ("NY", "NYC"):
-            d["au"], d["an"] = "https://data.cityofnewyork.us/d/k397-673e", "Base salary of staff active on June 30, 2026, citywide."
+            d["au"], d["an"] = "https://data.cityofnewyork.us/d/k397-673e", f"Base salary of staff active on {dates['NYC']}, citywide."
 
     state_sheets = defaultdict(dict)
     owner = {}                               # state file id -> the district it became
@@ -547,6 +567,15 @@ def main():
         return d
 
     detail, detail_kind = assignments(agency, places)
+    for r in rows(SRC / "official-2026-12/district-averages.csv"):
+        if r["state"] in OWN and r["role"] == "teacher" and r["years_band"] == "All" and num(r["average_pay"]):
+            if OWN[r["state"]].setdefault("y", r["school_year"]) != r["school_year"]:
+                sys.exit(f"{r['state']} publishes more than one year at once")
+            agency(r["state"], r["did"], r["district"], r["county"], r["school_year"]).setdefault("o", {})["teacher"] = round(num(r["average_pay"]))
+    for a, own in OWN.items():
+        for code in own["only"]:
+            for i, levels in detail[a][code].items():
+                D[a][i].setdefault("o", {})[code] = levels[""]["a"]["All"][0]
 
     chosen = {}
     for (state, did, name, role, year, origin), (rec, size, county, lanes) in best.items():
@@ -574,7 +603,7 @@ def main():
             for i, levels in by.items():
                 for level, degrees in levels.items():
                     cell = degrees.get("a", {}).get("All")
-                    if cell and (not level or code == "teacher"):
+                    if cell and (not level or code == "teacher") and code not in OWN.get(state, {}).get("only", ()):
                         full[state][i].setdefault("j", {})[f"{code}.{level}" if level else code] = cell[:2]
     for (state, key, role), (_, rec, _) in chosen.items():
         D[state][key].setdefault("p", {})[role] = rec
@@ -596,7 +625,9 @@ def main():
         a = s["a"]
         ds = sorted(D[a].values(), key=lambda d: d["n"])
         np, na = sum("p" in d for d in ds), sum("a" in d for d in ds)
-        meta = {"a": a, "kind": PAID_KIND.get(a, "average"), "paidNote": PAID_NOTE.get(a, ""), "paidUrl": PAID_URL.get(a, ""), "postedNote": POSTED_NOTE.get(a, "")}
+        meta = {"a": a, "kind": PAID_KIND.get(a, "average"), "paidNote": PAID_NOTE.get(a, "").replace("{date}", dates.get({"IL": "CHI"}.get(a, a), "")), "paidUrl": PAID_URL.get(a, ""), "postedNote": POSTED_NOTE.get(a, "")}
+        if a in OWN:
+            meta["own"] = OWN[a]
         (OUT / "f").mkdir(exist_ok=True)
         if state_sheets[a]:                  # for districts that simply use the state's
             full[a]["*"] = {"s": state_sheets[a]}

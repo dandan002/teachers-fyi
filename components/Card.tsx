@@ -1,6 +1,6 @@
 "use client";
 import { forwardRef } from "react";
-import { bandOf, bandsOf, bandText, DEGREES, kay, paidCells, paidOf, postedFigure, paidKind, postedLane, RAMP, ROLES, staffRole, STEPS, stepText, usd, yearText, type View } from "@/lib/pay";
+import { bandOf, bandsOf, bandText, DEGREES, kay, paidCells, paidOf, postedFigure, paidKind, ownFigure, paidSource, postedLane, RAMP, ROLES, staffRole, STEPS, stepText, usd, yearText, type View } from "@/lib/pay";
 import type { Detail, District, Filters, StateData, StateRow } from "@/lib/types";
 import { Close } from "./Icons";
 
@@ -27,7 +27,7 @@ export const DistrictCard = forwardRef<HTMLDivElement, { d: District; f: Filters
     const kind = paidKind(state, f, detail);
     const who = (f.role === "elemclass" ? "Elementary classroom teacher" : ROLES[detail ? f.role : (role ?? f.role)]) + "s";
     const cells = paid && paidCells(paid, f.degree)?.cells;
-    const all = paid?.a?.All;
+    const all = paid?.a?.All, from = paidSource(state, d, f), own = ownFigure(state, d, f);
     let bars: Bar[] = [], year = "", also = "", note = "", href = "";
     if (view.kind === "posted" && posted) {
       const lane = postedLane(posted, f.degree);
@@ -36,12 +36,12 @@ export const DistrictCard = forwardRef<HTMLDivElement, { d: District; f: Filters
       bars = show.map((y) => ({ v: lane.found[STEPS.indexOf(y)], t: stepText(y) + (y && y < 99 ? " yr" : ""), on: y === view.exp }));
       year = `${yearText(posted.y)} schedule, ${DEGREES[lane.degree].toLowerCase()}`;
       href = posted.u;
-      if (all) also = `${who} here were paid ${usd(all[0])}${kind === "median" ? " at the median" : " on average"} in ${yearText(d.ay ?? "")}.`;
+      if (all) also = `${who} here were paid ${usd(all[0])}${kind === "median" ? " at the median" : " on average"} in ${yearText(from.y)}.`;
     } else if (view.kind === "paid" && cells) {
       bars = bandsOf(state).filter((b) => cells[b]).map((b) => ({ v: cells[b]![0], t: bandText(b), on: b === bandOf(view.exp, bandsOf(state)) }));
       if (bars.length < 2) bars = [];
-      year = `${kind === "median" ? "Median" : "Average"} paid in ${yearText(d.ay ?? "")}`;
-      href = d.au ?? state.paidUrl;
+      year = `${kind === "median" ? "Median" : "Average"} paid in ${yearText(from.y)}`;
+      href = from.url;
       const start = postedFigure(posted, 0, f.degree);
       if (start) also = `Its ${yearText(posted!.y)} schedule starts at ${usd(start.pay)}.`;
       if (!bars.length && cells.All) note = `${usd(cells.All[0])} across ${cells.All[1] == null ? "all years" : `${cells.All[1].toLocaleString("en-US")} staff`}.`;
@@ -52,7 +52,7 @@ export const DistrictCard = forwardRef<HTMLDivElement, { d: District; f: Filters
         <div className="card-text">
           <h2>{d.n}</h2>
           <p className="mute">{[f.school && f.district === d.i ? f.school : d.c, year].filter(Boolean).join(" · ")}</p>
-          {(note || also) && <p>{[note, also].filter(Boolean).join(" ")}</p>}
+          {(note || also || own) && <p>{[note, also, own && `${own}.`].filter(Boolean).join(" ")}</p>}
           {href && <p><a href={href} target="_blank" rel="noreferrer">Source</a></p>}
         </div>
         {bars.length > 0 && <Bars bars={bars} />}

@@ -33,7 +33,7 @@ export default function District({ d, state, stateName, f, back, onBack, onOpen 
   const role = jobs.includes(job) ? job : jobs[0];
   const found = role && page?.s?.[role];
   const sheet = found === "teacher" ? (page!.s!.teacher as Sheet) : found;
-  const years = [sheet && `Posted schedule for ${yearText(sheet.y)}`, d.a && `actual pay for ${yearText(d.ay ?? "")}`].filter(Boolean).join(", ");
+  const years = [sheet && `Posted schedule for ${yearText(sheet.y)}`, d.a && `actual pay for ${yearText(d.ay ?? "")}`, d.o && state.own && `state figures for ${yearText(state.own.y)}`].filter(Boolean).join(", ");
 
   return (
     <div className="district">
@@ -186,8 +186,9 @@ const LEVELS = Object.keys(DEGREES) as Degree[];
 function Paid({ d, state, full }: { d: Place; state: StateData; full?: Full }) {
   const all = d.a?.teacher;
   const j = full?.j ?? {};
-  if (!d.a && !Object.keys(j).length) return null;
   const line = (key: string, name: string, c?: PaidCell | [number, number | null]): Line[] => (c ? [{ key, name, pay: c[0], sub: staff(c[1]) }] : []);
+  const theirs = state.own && d.o && (["teacher", "admin", "support"] as const).flatMap((r) => line(r, ROLES[r], d.o![r] ? [d.o![r]!, null] : undefined));
+  if (!d.a && !Object.keys(j).length && !theirs?.length) return null;
   const named = [...bandsOf(state), "early", "late"] as const;
   const byYears = (k: PaidDegree) => named.flatMap((b) => line(b, bandWords(b), all?.[k]?.[b]));
   const bands = byYears("a");
@@ -203,11 +204,22 @@ function Paid({ d, state, full }: { d: Place; state: StateData; full?: Full }) {
   const kinds = new Set([state.kind, ...Object.keys(j).map((k) => state.detail?.[k.split(".")[0] as Role] ?? state.kind)]);
   const kind = kinds.size > 1 ? "Medians or averages, as the state reports them," : state.kind === "median" ? "Median pay" : "Average pay";
   return (
-    <section>
-      <div className="d-title"><h2>What staff are paid</h2><a href={d.au ?? state.paidUrl} target="_blank" rel="noreferrer">See the source</a></div>
-      <p className="mute">{kind} in {yearText(d.ay ?? "")}. {d.an ?? state.paidNote}</p>
-      <div className="line-grid">{shown.map(([t, l]) => <Bars key={t} title={t} lines={l} />)}</div>
-    </section>
+    <>
+      {shown.length > 0 && (
+        <section>
+          <div className="d-title"><h2>What staff are paid</h2><a href={d.au ?? state.paidUrl} target="_blank" rel="noreferrer">See the source</a></div>
+          <p className="mute">{kind} in {yearText(d.ay ?? "")}. {d.an ?? state.paidNote}</p>
+          <div className="line-grid">{shown.map(([t, l]) => <Bars key={t} title={t} lines={l} />)}</div>
+        </section>
+      )}
+      {state.own && !!theirs?.length && (
+        <section>
+          <div className="d-title"><h2>What the state reports</h2><a href={state.own.url} target="_blank" rel="noreferrer">See the source</a></div>
+          <p className="mute">{state.own.kind === "median" ? "Median" : "Average"} pay in {yearText(state.own.y)}. {state.own.note}{shown.length > 0 && " It can differ from the figures above because the year and the staff counted differ."}</p>
+          <div className="line-grid"><Bars title="By job" lines={theirs} /></div>
+        </section>
+      )}
+    </>
   );
 }
 
