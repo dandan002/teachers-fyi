@@ -23,7 +23,7 @@ export default function Terms() {
 
       <h2>Check before you rely on a figure</h2>
       <p>We collect figures from many documents, some of them scans, and use software to read them. Some figures will be wrong, incomplete or out of date. A figure is not a job offer or a promise of what any district will pay you.</p>
-      <p>Before you accept a job, negotiate or make another decision that depends on pay, confirm the number with the district. Nothing here is legal, financial or career advice.</p>
+      <p>Before you accept a job, negotiate or make another decision that depends on pay, confirm the number with the district. The search box uses AI to turn your question into filters. It can misread a question, so check the filters it sets. The AI doesn&rsquo;t write the pay figures. Nothing here is legal, financial or career advice.</p>
 
       <h2>Using the site fairly</h2>
       <p>You may look up, quote and share figures, including in news stories, research and pay negotiations. Please credit teachers.fyi and give the school year.</p>

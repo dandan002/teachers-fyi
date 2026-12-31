@@ -4,16 +4,20 @@ import { LEGAL } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Privacy policy | teachers.fyi", description: "What teachers.fyi does with information about visitors and school staff." };
 
-// Update this page before adding AI search, analytics, a form, accounts or ads.
+// Search facts come from app/api/read/route.ts and lib/gateway.ts: change them together.
+// Update this page before adding analytics, a form, accounts or ads.
 export default function Privacy() {
   return (
     <LegalPage title="Privacy policy">
       <p>This policy explains what teachers.fyi does with information about two groups: people who visit the site, and school staff whose pay is part of the figures. &ldquo;We&rdquo; and &ldquo;us&rdquo; mean the person who runs the site.</p>
-      <p><b>In short:</b> there are no accounts, cookies, ads or analytics. We don&rsquo;t sell personal information. Staff pay comes from public records and is shown without names, but a figure can cover a single person.</p>
+      <p><b>In short:</b> there are no accounts, cookies, ads or analytics. An AI service reads the questions you search for. We don&rsquo;t sell personal information. Staff pay comes from public records and is shown without names, but a figure can cover a single person.</p>
 
       <h2>If you visit the site</h2>
       <p><b>What our host receives.</b> Like any website, ours is sent some technical details when your browser loads a page. These include your IP address, browser type, the address of the page or file, and the time. Our host, {LEGAL.host}, handles this to deliver the site, keep it secure and fix problems. It may also work out your city and country from your IP address. See <a href={LEGAL.hostPolicy}>{LEGAL.host}&rsquo;s privacy notice</a>.</p>
-      <p><b>What you search for.</b> Search runs in your browser. Your search and filters are added to the page&rsquo;s address so you can bookmark or share a view. This has three effects:</p>
+      <p><b>What you search for.</b> When you press Search or tap an example, your question goes to our server at {LEGAL.host}. Our server sends its text through {LEGAL.host}&rsquo;s AI service to an AI provider, whose model turns it into filters. We don&rsquo;t send your IP address or anything else about you with it. If the AI is slow or down, your browser matches the words instead, but the question may already have been sent. Changing filters by hand sends nothing to the AI.</p>
+      <p><b>How your question is handled.</b> We don&rsquo;t write questions to our logs. Our server holds up to 500 recent questions and their filters in temporary memory, so a repeated question doesn&rsquo;t need the AI again. It also holds IP addresses there, to limit how many questions each one can send in a minute. An address more than a minute old is removed when the next question comes in. All of this memory is cleared when the server restarts.</p>
+      <p>{LEGAL.host} <a href={LEGAL.aiPolicy}>says its AI service doesn&rsquo;t keep questions</a>, but it records details such as the time, the model and the length. We set it to use only providers that say they don&rsquo;t keep questions or train AI on them. We rely on what the providers say, and some may hold a question for a short time, up to a day, to speed up repeats.</p>
+      <p><b>Your search in the address.</b> Your search and filters are added to the page&rsquo;s address so you can bookmark or share a view. This has three effects:</p>
       <ul>
         <li>Your browser may keep the address in its history.</li>
         <li>Anyone you send the link to can see the search.</li>
@@ -32,13 +36,13 @@ export default function Privacy() {
       <h2>Who we share information with</h2>
       <p>We don&rsquo;t sell personal information or share it for advertising. Apart from the figures published on the site, we disclose it only to:</p>
       <ul>
-        <li>companies that run the site or our email for us</li>
+        <li>companies that run the site, its AI search or our email for us</li>
         <li>authorities or others, when the law requires it or to protect someone&rsquo;s safety or legal rights</li>
         <li>a new operator, if the site changes hands, who must follow this policy or tell you about changes</li>
       </ul>
 
       <h2>How long information is kept</h2>
-      <p>Our host keeps technical logs for the period set by its own policies and our plan. We don&rsquo;t keep a separate copy. We keep emails for as long as we need them to deal with your request and keep a record of corrections.</p>
+      <p>Our host keeps technical logs for the period set by its own policies and our plan. We don&rsquo;t keep a separate copy. Recent questions and IP addresses stay in our server&rsquo;s temporary memory, as described above. We keep emails for as long as we need them to deal with your request and keep a record of corrections.</p>
 
       <h2>Your choices</h2>
       <p>You can ask what personal information we hold about you, or ask us to correct or delete it, by emailing {LEGAL.email}. Depending on where you live, the law may give you these or other rights. We may need to confirm who you are first. We won&rsquo;t treat you differently for asking.</p>
