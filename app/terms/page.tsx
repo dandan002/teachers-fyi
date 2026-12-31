@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Terms of service | teachers.fyi", de
 export default function Terms() {
   return (
     <LegalPage title="Terms of service">
-      <p>These terms cover your use of teachers.fyi. The site is run by {LEGAL.operator} (&ldquo;we&rdquo;, &ldquo;us&rdquo;). By using the site you agree to these terms. If you don&rsquo;t agree, please don&rsquo;t use it.</p>
+      <p>These terms cover your use of teachers.fyi. &ldquo;We&rdquo; and &ldquo;us&rdquo; mean the person who runs the site. By using the site you agree to these terms. If you don&rsquo;t agree, please don&rsquo;t use it.</p>
 
       <h2>What the site is</h2>
       <p>teachers.fyi shows what school districts pay teachers and other school staff. It is free and needs no account.</p>
@@ -37,7 +37,7 @@ export default function Terms() {
       </ul>
 
       <h2>Who owns what</h2>
-      <p>The site&rsquo;s code is available under the <a href="https://github.com/dandan002/teachers-fyi/blob/main/LICENSE">MIT License</a>. The teachers.fyi name and design are ours.</p>
+      <p>The teachers.fyi name and design are ours.</p>
       <p>The original schedules and reports belong to whoever published them. We don&rsquo;t claim to own the facts in them, and we can&rsquo;t give you rights to the documents themselves. Their publishers may set their own terms.</p>
 
       <h2>Links to other sites</h2>
@@ -57,11 +57,11 @@ export default function Terms() {
       <p>We may change, pause or close the site, and we may block anyone who breaks these terms. If we change the terms, we&rsquo;ll post the new version here with a new effective date. It applies to your use of the site from that date.</p>
 
       <h2>Law and disputes</h2>
-      <p>The laws of {LEGAL.state} govern these terms. Any lawsuit about them must be brought in the state or federal courts located in {LEGAL.courts}, unless the law where you live gives you the right to sue elsewhere.</p>
+      <p>If you have a dispute with us, please email us first so we can try to settle it. Nothing in these terms takes away rights that the law where you live gives you.</p>
       <p>If part of these terms can&rsquo;t be enforced, the rest still applies.</p>
 
       <h2>Contact</h2>
-      <p>{LEGAL.operator}, {LEGAL.email}</p>
+      <p><a href={`mailto:${LEGAL.email}`}>{LEGAL.email}</a></p>
     </LegalPage>
   );
 }

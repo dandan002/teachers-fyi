@@ -1,9 +1,7 @@
-/** The facts both policies share. Fill in every [BRACKET] before the site goes live. */
+/** The facts both policies share. Set the date on the day the pages go live. */
 export const LEGAL = {
-  operator: "[OPERATOR NAME]",
-  email: "[CONTACT EMAIL]",
-  host: "[HOSTING PROVIDER]",
-  state: "[STATE]",
-  courts: "[COUNTY, STATE]",
+  email: "privacy@teachers.fyi",
+  host: "Vercel",
+  hostPolicy: "https://vercel.com/legal/privacy-notice",
   date: "[DATE]",
 };

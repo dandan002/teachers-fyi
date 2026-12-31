@@ -8,11 +8,11 @@ export const metadata: Metadata = { title: "Privacy policy | teachers.fyi", desc
 export default function Privacy() {
   return (
     <LegalPage title="Privacy policy">
-      <p>This policy explains what teachers.fyi, run by {LEGAL.operator} (&ldquo;we&rdquo;, &ldquo;us&rdquo;), does with information about two groups: people who visit the site, and school staff whose pay is part of the figures.</p>
+      <p>This policy explains what teachers.fyi does with information about two groups: people who visit the site, and school staff whose pay is part of the figures. &ldquo;We&rdquo; and &ldquo;us&rdquo; mean the person who runs the site.</p>
       <p><b>In short:</b> there are no accounts, cookies, ads or analytics. We don&rsquo;t sell personal information. Staff pay comes from public records and is shown without names, but a figure can cover a single person.</p>
 
       <h2>If you visit the site</h2>
-      <p><b>What our host receives.</b> Like any website, ours is sent some technical details when your browser loads a page. These include your IP address, browser type, the address of the page or file, and the time. {LEGAL.host} runs our servers and handles this to deliver the site, keep it secure and fix problems. It may also work out your city and country from your IP address.</p>
+      <p><b>What our host receives.</b> Like any website, ours is sent some technical details when your browser loads a page. These include your IP address, browser type, the address of the page or file, and the time. Our host, {LEGAL.host}, handles this to deliver the site, keep it secure and fix problems. It may also work out your city and country from your IP address. See <a href={LEGAL.hostPolicy}>{LEGAL.host}&rsquo;s privacy notice</a>.</p>
       <p><b>What you search for.</b> Search runs in your browser. Your search and filters are added to the page&rsquo;s address so you can bookmark or share a view. This has three effects:</p>
       <ul>
         <li>Your browser may keep the address in its history.</li>
@@ -54,7 +54,7 @@ export default function Privacy() {
       <p>If we change this policy, we&rsquo;ll post the new version here with a new effective date. If the change is significant, we&rsquo;ll also put a notice on the site before it takes effect.</p>
 
       <h2>Contact</h2>
-      <p>{LEGAL.operator}, {LEGAL.email}</p>
+      <p><a href={`mailto:${LEGAL.email}`}>{LEGAL.email}</a></p>
     </LegalPage>
   );
 }
