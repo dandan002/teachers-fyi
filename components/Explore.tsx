@@ -239,7 +239,7 @@ export default function Explore() {
                 {v?.kind === "paid" ? (
                   <>
                     <button type="button" aria-pressed={v.exp < 0} onClick={() => change({ exp: -1 })}>All</button>
-                    {BANDS.map((b, i) => <button key={b} type="button" aria-pressed={v.exp >= 0 && bandOf(v.exp) === b} disabled={!v.offers.bands[i]} onClick={() => change({ exp: BAND_YEARS[i] })}>{bandText(b)}</button>)}
+                    {BANDS.map((b, i) => <button key={b} type="button" aria-pressed={v.exp >= 0 && bandOf(v.exp) === b} disabled={!v.offers.bands[i]} onClick={() => change({ exp: BAND_YEARS[i] })}>{bandText(b, state)}</button>)}
                   </>
                 ) : STEPS.map((y, i) => <button key={y} type="button" aria-pressed={y === (v?.exp ?? f.exp)} disabled={!!v && !v.offers.steps[i]} onClick={() => change({ exp: y })}>{stepText(y)}</button>)}
               </div>
@@ -271,7 +271,7 @@ export default function Explore() {
             )}
             {empty ? <p className="empty">{empty}</p> : rows.length > 0 && (
               <Results rows={rows} selected={selected} onPick={pickRow}
-                columns={us ? ["State", f.metric === "avg" ? "Average" : "Starting", "Starting to average"] : ["District", v!.kind === "posted" ? stepWords(v!.exp) : bandWords(bandOf(v!.exp)), wide]} />
+                columns={us ? ["State", f.metric === "avg" ? "Average" : "Starting", "Starting to average"] : ["District", v!.kind === "posted" ? stepWords(v!.exp) : bandWords(bandOf(v!.exp), state), wide]} />
             )}
             <Foot f={f} state={state} v={v} us={us} detail={extra} />
           </section>
@@ -306,7 +306,7 @@ function Foot({ f, state, v, us, detail }: { detail: Detail | null; f: Filters; 
     const all = !!detailCode(f) && !detail;
     if (all) out.push(`≈ covers all teachers, because this state doesn't split pay by ${f.role === "teacher" ? "grades" : f.grades ? "subject or grades" : "subject"}.`);
     if (guess && !all) out.push(v.offers.degrees ? "≈ leaves out extra credits, which paid figures don't split." : "≈ covers all education levels, because this state doesn't split them.");
-    if (!v.offers.bands.some(Boolean)) out.push(detail && f.grades && f.role !== "teacher" ? "Subject and grades together aren't split by years or education." : "This state doesn't split these figures by years taught.");
+    if (!v.offers.bands.some(Boolean)) out.push(detail && f.grades && f.role !== "teacher" ? "Subject and grades together aren't split by years or education." : f.degree && state.districts.some((d) => d.a?.teacher?.a?.["1-5"]) ? "This state doesn't split years and education together, so this covers all years." : "This state doesn't split these figures by years taught.");
     if (state.paidNote) out.push(state.paidNote);
   }
   if (f.school) out.push("Schools pay on their district's schedule.");

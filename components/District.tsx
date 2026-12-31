@@ -187,8 +187,8 @@ function Paid({ d, state, full }: { d: Place; state: StateData; full?: Full }) {
   const j = full?.j ?? {};
   if (!d.a && !Object.keys(j).length) return null;
   const line = (key: string, name: string, c?: PaidCell | [number, number | null]): Line[] => (c ? [{ key, name, pay: c[0], sub: staff(c[1]) }] : []);
-  const bands = BANDS.flatMap((b) => line(b, bandWords(b), all?.a?.[b]));
-  const degrees = (["b", "m", "s", "d"] as const).flatMap((k) => line(k, DEGREES[k as Degree], all?.[k]?.All));
+  const bands = BANDS.flatMap((b) => line(b, bandWords(b, state), all?.a?.[b]));
+  const degrees = (["b", "m", "m30", "s", "d"] as const).flatMap((k) => line(k, DEGREES[k as Degree], all?.[k]?.All));
   const grades = Object.entries(GRADES).flatMap(([k, t]) => line(k, t, j[`teacher.${k}`]));
   const subjects = (Object.keys(ROLES) as Role[]).filter((r) => r !== "teacher" && staffRole(r) === "teacher").flatMap((r) => line(r, ROLES[r].replace(/ teacher$/, ""), j[r]));
   const jobs = (Object.keys(ROLES) as Role[]).filter((r) => r === "teacher" || staffRole(r) !== "teacher")

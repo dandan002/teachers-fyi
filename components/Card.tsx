@@ -38,7 +38,7 @@ export const DistrictCard = forwardRef<HTMLDivElement, { d: District; f: Filters
       href = posted.u;
       if (all) also = `${who} here were paid ${usd(all[0])}${kind === "median" ? " at the median" : " on average"} in ${yearText(d.ay ?? "")}.`;
     } else if (view.kind === "paid" && cells) {
-      bars = BANDS.filter((b) => cells[b]).map((b) => ({ v: cells[b]![0], t: bandText(b), on: b === bandOf(view.exp) }));
+      bars = BANDS.filter((b) => cells[b]).map((b) => ({ v: cells[b]![0], t: bandText(b, state), on: b === bandOf(view.exp) }));
       if (bars.length < 2) bars = [];
       year = `${kind === "median" ? "Median" : "Average"} paid in ${yearText(d.ay ?? "")}`;
       href = state.paidUrl;

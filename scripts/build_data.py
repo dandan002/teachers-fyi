@@ -16,6 +16,7 @@ OUT = ROOT / "public" / "data"
 YEARS = [0, 3, 5, 8, 10, 15, 20, 25, 30]   # plus the top of the schedule
 OLDEST = "2023-24"                  # older posted schedules are left out
 ROLES = ("teacher", "counselor", "librarian", "nurse")
+PLAIN = ("LA",)                     # their split figures cover all teachers, so they belong with the plain ones
 BANDS = ["All", "0", "1-5", "6-10", "11-20", "21-30", "31+"]
 STATE_NAMES = {s["a"]: s["n"] for s in json.loads((ROOT / "scripts/nea-state-pay.json").read_text())}
 
@@ -327,6 +328,12 @@ def paid():
             names.setdefault(k, (r["district"], r["county"], r["school_year"]))
             n = num(r["staff"]) or num(r["fte"])
             out[k].setdefault(r["role"], {}).setdefault("a", {})[r["years_band"]] = [round(v), round(n) if n else None]
+    # Louisiana splits its plain teacher averages by degree and by years, never both at once, and stops at 21 years.
+    for r in rows(SRC / "official-2026-12/actual-pay-by-assignment.csv"):
+        k, d, v = (r["state"], r["did"]), degree.get(r["degree"]), num(r["mean"])
+        if r["state"] in PLAIN and k in out and d and v and 18500 <= v <= 400000:
+            n = num(r["fte"])
+            out[k]["teacher"].setdefault(d, {})["21-30" if r["band"] == "21+" else r["band"]] = [round(v), max(1, round(n)) if n else None]
     return out, names
 
 
@@ -359,6 +366,7 @@ PAID_NOTE = {
     "CA": "Average place on the schedule, weighted by teachers.",
     "MA": "Total salaries divided by full-time positions.",
     "NJ": "Median salary the state publishes.",
+    "LA": "Leaves out extra pay. Louisiana gives no staff counts by education, so some of those averages may cover very few people.",
     "VT": "Some figures cover a whole supervisory union.",
     "VA": "Includes librarians and counselors.",
     "OK": "Base salary, without extra duties.",
@@ -383,15 +391,17 @@ SUBJECTS = {"Elementary classroom": "elemclass", "Special education": "sped", "B
             "English": "english", "Social studies": "social", "World languages": "languages", "Arts/music": "arts", "PE/health": "pe", "Career/technical": "cte"}
 STAFF = {"principal": "principal", "assistant principal": "asstprincipal", "psychologist": "psychologist", "speech pathologist": "speech",
          "social worker": "socialworker", "occupational therapist": "ot", "physical therapist": "pt", "instructional coach": "coach",
-         "reading specialist": "reading"}
+         "reading specialist": "reading", "administrator": "admin", "student support staff": "support"}
 LEVELS = {"PreK-K": "prek", "Elementary": "elem", "Middle": "middle", "High": "high", "Secondary": "secondary"}
-DEGREE = {"All": "a", "BA": "b", "MA": "m", "EDS": "s", "PHD": "d"}
+DEGREE = {"All": "a", "BA": "b", "MA": "m", "MA+30": "m30", "EDS": "s", "PHD": "d"}
 
 
 def assignments(district):
     """state -> code -> district id -> grades ("" is all of them) -> degree -> band -> cell"""
     out, medians = defaultdict(lambda: defaultdict(dict)), defaultdict(set)
     for r in rows(SRC / "official-2026-12/actual-pay-by-assignment.csv"):
+        if r["state"] in PLAIN:
+            continue
         teacher = r["role"] == "teacher"
         code = "teacher" if teacher and r["subject"] == "All" else SUBJECTS.get(r["subject"]) if teacher else STAFF.get(r["role"])
         level = "" if r["level"] == "All" else LEVELS.get(r["level"])
@@ -519,6 +529,8 @@ def main():
             for code, by in sorted(detail[a].items()):
                 meta["detail"][code] = detail_kind[a, code]
                 dump(OUT / "r" / f"{a}-{code}.json", by)
+        if a in PLAIN:
+            meta["bandText"] = {"21-30": "21+"}
         if statewide[a]:
             meta["statewide"] = statewide[a]
         dump(OUT / "d" / f"{a}.json", {**meta, "towns": [[t, x, y] for t, x, y, _ in towns[a]], "districts": ds})

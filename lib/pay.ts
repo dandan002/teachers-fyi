@@ -12,9 +12,9 @@ export const ROLE_GROUPS: [string, Partial<Record<Role, string>>][] = [
   ["Teachers", { teacher: "Teacher", ...SUBJECTS }],
   ["Student support", {
     counselor: "Counselor", librarian: "Librarian", nurse: "Nurse", psychologist: "Psychologist", speech: "Speech pathologist",
-    socialworker: "Social worker", ot: "Occupational therapist", pt: "Physical therapist", coach: "Instructional coach", reading: "Reading specialist",
+    socialworker: "Social worker", ot: "Occupational therapist", pt: "Physical therapist", coach: "Instructional coach", reading: "Reading specialist", support: "Student support staff",
   }],
-  ["Leaders", { principal: "Principal", asstprincipal: "Assistant principal" }],
+  ["Leaders", { principal: "Principal", asstprincipal: "Assistant principal", admin: "Administrator" }],
 ];
 export const ROLES = Object.assign({}, ...ROLE_GROUPS.map(([, r]) => r)) as Record<Role, string>;
 export const GRADES: Record<Exclude<Grades, "">, string> = {
@@ -45,8 +45,8 @@ export const stepWords = (y: number) => (y === 0 ? "Starting" : y === TOP ? "Top
 export const BANDS: Band[] = ["0", "1-5", "6-10", "11-20", "21-30", "31+"];
 export const BAND_YEARS = [0, 3, 10, 15, 25, TOP];
 export const bandOf = (y: number): Band => (y < 0 ? "All" : BANDS[y === 0 ? 0 : y <= 5 ? 1 : y <= 10 ? 2 : y <= 20 ? 3 : y <= 30 ? 4 : 5]);
-export const bandText = (b: Band) => (b === "0" ? "New" : b.replace("-", "–"));
-export const bandWords = (b: Band) => (b === "All" ? "All years" : b === "0" ? "New" : `${bandText(b)} years`);
+export const bandText = (b: Band, s?: StateData | null) => s?.bandText?.[b] ?? (b === "0" ? "New" : b.replace("-", "–"));
+export const bandWords = (b: Band, s?: StateData | null) => (b === "All" ? "All years" : b === "0" ? "New" : `${bandText(b, s)} years`);
 
 /** The level asked for, or the closest one below it that has figures. */
 function ladder<T>(want: Degree, get: (d: Degree) => T | undefined): { found: T; exact: boolean; degree: Degree } | null {
@@ -106,7 +106,7 @@ export function postedFigure(p: Posted | undefined, exp: number, degree: Filters
 export function paidCells(r: PaidRole, degree: Filters["degree"]) {
   if (!degree) return r.a && { cells: r.a, exact: true };
   if (!hasDegrees(r)) return r.a && { cells: r.a, exact: false };
-  const same: Partial<Record<Degree, PaidDegree>> = { b30: "b", m30: "m" };
+  const same: Partial<Record<Degree, PaidDegree>> = { b30: "b", ...(r.m30 ? {} : { m30: "m" }) };
   const cells = r[same[degree] ?? (degree as PaidDegree)];
   return cells && { cells, exact: !same[degree] };
 }
@@ -123,7 +123,7 @@ export function paidFigure(d: District, f: Filters, exp: number, detail: Detail 
   }
   return { pay: cell[0], guess: !got.exact || !paid!.exact, lo, hi, year: d.ay ?? "", staff: cell[1] };
 }
-const hasDegrees = (r: PaidRole) => !!(r.b || r.m || r.s || r.d);
+const hasDegrees = (r: PaidRole) => !!(r.b || r.m || r.m30 || r.s || r.d);
 
 /** What one state can answer for a role, so the filters only offer what exists. */
 export type Offers = {
@@ -147,7 +147,8 @@ export function offers(s: StateData, f: Filters, detail: Detail | null = null): 
     const a = paidOf(d, f, detail)?.r;
     if (!a) continue;
     paid++;
-    BANDS.forEach((b, i) => { if (a.a?.[b]) bands[i]++; });
+    const cells = paidCells(a, f.degree)?.cells; // some states split by years or by education, never both
+    BANDS.forEach((b, i) => { if (cells?.[b]) bands[i]++; });
     degrees ||= hasDegrees(a);
   }
   // A step only a handful of districts report would hide everyone else.

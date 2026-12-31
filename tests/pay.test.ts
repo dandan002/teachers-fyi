@@ -151,3 +151,15 @@ test("every posted figure on the map is on that district's printed schedule", ()
   }
   expect(n).toBeGreaterThan(2000);
 });
+
+test("Louisiana answers by years or by education, and says all years when asked for both", () => {
+  const la = JSON.parse(readFileSync("public/data/d/LA.json", "utf8"));
+  const f = { ...DEFAULTS, loc: "LA", kind: "paid" as const };
+  const years = view(la, { ...f, exp: 25 });
+  expect(years.exp).toBe(25);
+  expect(years.hits.length).toBe(69);
+  const both = view(la, { ...f, exp: 10, degree: "m30" });
+  expect(both.exp).toBe(-1);
+  expect(both.hits.filter((h) => h.f.guess).length).toBe(1); // no such figure there, so its master's one stands in
+  expect(view(la, { ...f, exp: 99 }).exp).toBe(25); // its last band starts at 21
+});

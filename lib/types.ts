@@ -15,7 +15,7 @@ export type Posted = {
 export type PaidCell = [number, number | null, number?, number?];
 export type Band = "All" | "0" | "1-5" | "6-10" | "11-20" | "21-30" | "31+";
 export type Degree = "b" | "b30" | "m" | "m30" | "s" | "d";
-export type PaidDegree = "a" | "b" | "m" | "s" | "d";
+export type PaidDegree = "a" | "b" | "m" | "m30" | "s" | "d";
 export type PaidRole = Partial<Record<PaidDegree, Partial<Record<Band, PaidCell>>>>;
 export type StaffRole = "teacher" | "counselor" | "librarian" | "nurse";
 
@@ -37,6 +37,7 @@ export type StateData = {
   paidNote: string;
   paidUrl: string;
   postedNote: string;
+  bandText?: Partial<Record<Band, string>>; // where the state cuts its bands elsewhere
   statewide?: Partial<Record<StaffRole, Posted & { n: string }>>;
   /** Lists in r/{state}-{code}.json, and whether each holds medians or averages. */
   detail?: Partial<Record<Role, "median" | "average">>;
@@ -59,7 +60,7 @@ export type IndexRow = [string, string, string, string, number | null, number | 
 export type SchoolRow = [string, string]; // name, district id
 
 export type Subject = "elemclass" | "sped" | "biling" | "math" | "science" | "english" | "social" | "languages" | "arts" | "pe" | "cte";
-export type Role = StaffRole | Subject | "principal" | "asstprincipal" | "psychologist" | "speech" | "socialworker" | "ot" | "pt" | "coach" | "reading";
+export type Role = StaffRole | Subject | "principal" | "asstprincipal" | "psychologist" | "speech" | "socialworker" | "ot" | "pt" | "coach" | "reading" | "support" | "admin";
 export type Grades = "" | "prek" | "elem" | "middle" | "high" | "secondary";
 export type Filters = {
   loc: string; // "us" or a state code
