@@ -55,8 +55,13 @@ def schools(d):
     c = c[c.ST == d.state.iloc[0]]
     if place == "CHI":
         return chicago(d, c)
-    if place not in ("PA", "WA", "OK", "WI", "NJ"):
+    if place not in ("PA", "WA", "OK", "WI", "NJ", "MN", "DCPS"):
         d["ncessch"] = None
+        return d
+    if place in ("MN", "DCPS"):           # the school id alone is enough
+        c = c.assign(k=c.ST_SCHID.str.split("-").str[-1])
+        c = c[c.LEAID == "1100030"] if place == "DCPS" else c
+        d["ncessch"] = d.school_id.map(c.drop_duplicates("k").set_index("k").NCESSCH)
         return d
     key = d.did + "-" + d.school_id.fillna("").str.strip()
     c = c.assign(k=c.ST_LEAID.str[5 if place == "NJ" else 3:] + "-" + c.ST_SCHID.str.split("-").str[-1]).drop_duplicates("k").set_index("k")
