@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
+import Legal from "@/components/Legal";
 import "./globals.css";
 
 const ui = localFont({ src: "./fonts/InterVariable.woff2", variable: "--f-ui", weight: "100 900" });
@@ -15,7 +16,7 @@ export const viewport: Viewport = { themeColor: "#f5f5f5" };
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${ui.variable} ${display.variable}`}>
-      <body>{children}</body>
+      <body>{children}<Legal /></body>
     </html>
   );
 }
