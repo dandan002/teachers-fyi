@@ -27,3 +27,7 @@ npm run build      # static site in out/
 ## Sources
 
 State education agencies, district salary schedules, NEA state averages, and NCES for locations. County and state shapes come from [us-atlas](https://github.com/topojson/us-atlas). Statewide schedule collections compiled by teacher unions in Connecticut and Missouri are left out until their reuse terms are settled. Inter and Inter Tight are under the [Open Font License](app/fonts/OFL.txt).
+
+## License
+
+The code is open source under the [MIT License](LICENSE). That covers the code only. The pay figures in `public/data/` and the averages in `scripts/nea-state-pay.json` come from the sources above, which may set their own terms for reuse.

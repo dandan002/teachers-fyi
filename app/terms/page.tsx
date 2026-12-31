@@ -37,7 +37,7 @@ export default function Terms() {
       </ul>
 
       <h2>Who owns what</h2>
-      <p>The teachers.fyi name and design are ours.</p>
+      <p>The site&rsquo;s code is open source under the MIT License. That license covers the code only, not the pay figures or the documents they come from. The teachers.fyi name is ours.</p>
       <p>The original schedules and reports belong to whoever published them. We don&rsquo;t claim to own the facts in them, and we can&rsquo;t give you rights to the documents themselves. Their publishers may set their own terms.</p>
 
       <h2>Links to other sites</h2>
