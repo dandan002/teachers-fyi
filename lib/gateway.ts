@@ -34,9 +34,9 @@ export async function readWith(model: Model, q: string, key: string, o: { ms: nu
     }),
   });
   if (!r.ok) {
-    // The reason is for the scoring script. The site's own route drops it and never logs it.
+    // The site's route logs only the message, so the gateway's own words go in cause, for the scoring script.
     const why = await r.json().catch(() => null) as { error?: { type?: string; message?: string } } | null;
-    throw new Error(`gateway ${r.status} ${why?.error?.type ?? ""} ${(why?.error?.message ?? "").slice(0, 240)}`.trim());
+    throw new Error(`gateway ${r.status}`, { cause: `${why?.error?.type ?? ""} ${(why?.error?.message ?? "").slice(0, 240)}`.trim() });
   }
   const body = await r.json() as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
   let reading: Reading | null = null;

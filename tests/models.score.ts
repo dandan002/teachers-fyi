@@ -28,7 +28,7 @@ async function scoreModel(model: Model) {
   // Four at a time, so the times stay close to what one visitor sees.
   const worker = async () => {
     for (let x = queue.shift(); x; x = queue.shift()) {
-      try { await one(x); } catch (e) { failed++; misses.push(`${x.q} | ${e instanceof Error ? e.message : "failed"}`); }
+      try { await one(x); } catch (e) { failed++; misses.push(`${x.q} | ${e instanceof Error ? `${e.message} ${e.cause ?? ""}` : "failed"}`); }
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
