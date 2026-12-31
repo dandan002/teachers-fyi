@@ -42,6 +42,14 @@ export type StateData = {
   detail?: Partial<Record<Role, "median" | "average">>;
   districts: District[];
 };
+/** A schedule as printed: r is the row labels, l the lanes with one figure per row. */
+export type Sheet = { y: string; u: string; yrs?: 1; counted?: 1; r: string[]; l: [string, (number | null)[]][] };
+/** A district's own page: schedules, flat extras, and pay with staff counts by job, subject and grades. */
+export type Full = {
+  s?: Partial<Record<StaffRole, Sheet | "teacher">>;
+  x?: [string, number][];
+  j?: Record<string, [number, number | null]>;
+};
 /** district id, then grades ("" is every grade) */
 export type Detail = Record<string, Partial<Record<Grades, PaidRole>>>;
 export type StateRow = { n: string; a: string; avg: number; st: number; posted: number; paid: number; total: number };
@@ -65,6 +73,7 @@ export type Filters = {
   exp: number; // years taught; -1 is everyone (paid only), 99 the top step
   kind: "" | "posted" | "paid"; // "" lets the state decide
   metric: "avg" | "st"; // national map
+  open: string; // the district whose page is showing
 };
 export type FilterKey = keyof Filters;
 /** name, state, schools */

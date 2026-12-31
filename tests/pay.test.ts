@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { DEFAULTS, GRADES, ROLES, nearest, thirdOf, paidFigure, postedFigure, view, yearRange } from "@/lib/pay";
 import { fromQuery, toQuery } from "@/lib/url";
-import type { Detail, District, StateData } from "@/lib/types";
+import { laneOf, payAt, rowFor, toggle } from "@/lib/schedule";
+import type { Detail, Full, Sheet, District, StateData } from "@/lib/types";
 
 const load = (s: string): StateData => JSON.parse(readFileSync(`public/data/d/${s}.json`, "utf8"));
 const states: { a: string }[] = JSON.parse(readFileSync("public/data/states.json", "utf8"));
@@ -119,4 +120,34 @@ test("every detail file belongs to a known district and filter", () => {
       }
     }
   }
+});
+const sheet: Sheet = { y: "2026-27", u: "x", yrs: 1, r: ["0", "1", "2", "5", "10"], l: [["BA", [50, 51, 52, null, null]], ["MA", [55, 56, 57, 60, 65]]] };
+test("a lane that stops early keeps paying its last step", () => {
+  expect(payAt(sheet.l[0][1], 4)).toBe(52);
+  expect(rowFor(sheet, 8)).toBe(3);
+  expect(rowFor({ ...sheet, yrs: undefined }, 3)).toBe(3);
+  expect(rowFor(sheet, 99)).toBe(4);
+});
+test("degree extras replace each other, stipends add up", () => {
+  const n = ["Master's", "Doctorate", "Bilingual", "Special education (local)"];
+  expect(toggle([0, 2], 1, n)).toEqual([2, 1]);
+  expect(toggle([0], 3, n)).toEqual([0, 3]);
+  expect(toggle([0], 0, n)).toEqual([]);
+});
+test("every posted figure on the map is on that district's printed schedule", () => {
+  let n = 0;
+  for (const { a } of states) {
+    const full: Record<string, Full> = JSON.parse(readFileSync(`public/data/f/${a}.json`, "utf8"));
+    for (const d of load(a).districts) for (const [role, p] of Object.entries(d.p ?? {})) {
+      let s = full[d.i]?.s?.[role as "teacher"];
+      if (!s && a === "OK") s = full["*"].s!.teacher; // on the state minimum
+      if (s === "teacher") s = full[d.i].s!.teacher;
+      if (!s || s === "teacher") throw new Error(`${a} ${d.n} ${role} has no printed schedule`);
+      const pays = new Set(s.l.flatMap(([, v]) => v));
+      for (const v of [p.b, p.m, p.b30, p.m30, p.s, p.d]) for (const x of v ?? []) if (x != null && !pays.has(x)) throw new Error(`${d.n} ${x}`);
+      if (p.b[0] != null && p.b[0] !== s.l[laneOf(s, p.b)][1].find((x) => x != null) && !s.l[laneOf(s, p.b)][1].includes(p.b[0])) throw new Error(d.n);
+      n++;
+    }
+  }
+  expect(n).toBeGreaterThan(2000);
 });

@@ -17,7 +17,7 @@ export function fromQuery(search: string, states: string[]): { f: Filters; q: st
   const loc = text("loc").toUpperCase();
   if (states.includes(loc)) {
     f.loc = loc;
-    f.near = text("near"); f.county = text("county"); f.district = text("district"); f.school = text("school");
+    f.near = text("near"); f.county = text("county"); f.district = text("district"); f.school = text("school"); f.open = text("open");
   }
   const role = text("role");
   if (Object.hasOwn(ROLES, role)) f.role = role as Role;

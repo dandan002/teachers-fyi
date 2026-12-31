@@ -1,7 +1,7 @@
 import type { Band, Degree, Detail, District, Filters, Grades, PaidCell, PaidDegree, PaidRole, Posted, Role, StaffRole, StateData, Subject } from "./types";
 
 export const DEFAULTS: Filters = {
-  loc: "us", near: "", county: "", district: "", school: "", role: "teacher", grades: "", degree: "", min: 0, exp: 10, kind: "", metric: "avg",
+  loc: "us", near: "", county: "", district: "", school: "", role: "teacher", grades: "", degree: "", min: 0, exp: 10, kind: "", metric: "avg", open: "",
 };
 
 const SUBJECTS: Record<Subject, string> = {
