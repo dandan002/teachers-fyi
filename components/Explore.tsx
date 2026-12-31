@@ -1,10 +1,11 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import stateRows from "@/public/data/states.json";
-import { ask, flat } from "@/lib/ask";
+import { flat } from "@/lib/ask";
 import { loadCounties, loadDetail, loadIndex, loadSchools, loadState, type Counties } from "@/lib/load";
 import { BAND_YEARS, bandOf, BANDS, bandText, bandWords, DEFAULTS, DEGREES, detailCode, GRADES, isTeacher, paidKind, postedFigure, RAMP, ROLE_GROUPS, ROLES, staffRole, STEPS, stepText, stepWords, THIRDS, usd, view as build, yearRange, yearText } from "@/lib/pay";
 import type { Detail, FilterKey, Filters, Grades, PlaceIndex, Role, SchoolRow, StateData, StateRow } from "@/lib/types";
+import { search } from "@/lib/search";
 import { fromQuery, toQuery } from "@/lib/url";
 import District from "./District";
 import { DistrictCard, StateCard } from "./Card";
@@ -26,6 +27,7 @@ export default function Explore() {
   const [f, setF] = useState<Filters>(DEFAULTS);
   const [q, setQ] = useState("");
   const [said, setSaid] = useState<FilterKey[]>([]);
+  const [unused, setUnused] = useState<string[]>([]);
   const [selected, setSelected] = useState("");
   const [status, setStatus] = useState<"" | "busy" | "miss" | "failed">("");
   const [data, setData] = useState<{ s: StateData; c: Counties } | null>(null);
@@ -40,7 +42,7 @@ export default function Explore() {
   useEffect(() => {
     const read = () => {
       const r = fromQuery(location.search, CODES);
-      setF(r.f); setQ(r.q); setSelected(r.f.district); setSaid([]);
+      setF(r.f); setQ(r.q); setSelected(r.f.district); setSaid([]); setUnused([]);
     };
     read();
     addEventListener("popstate", read);
@@ -57,7 +59,7 @@ export default function Explore() {
   const change = useCallback((patch: Partial<Filters>) => {
     go({ ...f, open: "", ...patch }, "");
     setSaid((s) => s.filter((k) => !(k in patch)));
-    setStatus("");
+    setUnused([]); setStatus("");
   }, [f, go]);
 
   // ---- data ----
@@ -71,14 +73,14 @@ export default function Explore() {
   const wantIndex = useCallback(() => { loadIndex().then(setIndex, () => {}); }, []);
   const wantSchools = useCallback(() => { if (f.loc !== "us") loadSchools(f.loc).then((rows) => setSchools({ a: f.loc, rows }), () => {}); }, [f.loc]);
 
-  const search = async (text: string) => {
+  const submit = async (text: string) => {
     const mine = ++run.current;
     setQ(text); setStatus("busy");
     try {
-      const a = await ask(text, ALL, await loadIndex(), loadSchools);
+      const a = await search(text, ALL);
       if (mine !== run.current) return;
-      if (!a.said.length) { setSaid([]); setStatus("miss"); return; }
-      go(a.filters, text); setSaid(a.said); setSelected(a.filters.district); setStatus("");
+      if (!a.said.length) { setSaid([]); setUnused([]); setStatus("miss"); return; }
+      go(a.filters, text); setSaid(a.said); setUnused(a.unused ?? []); setSelected(a.filters.district); setStatus("");
     } catch { if (mine === run.current) setStatus("failed"); }
   };
 
@@ -102,6 +104,7 @@ export default function Explore() {
       const k = a + flat(city);
       cities.set(k, { a, city, z: (cities.get(k)?.z ?? 0) + z });
     }
+    for (const [city, a, z] of index.towns) if (flat(city).startsWith(t)) cities.set(a + flat(city), { a, city, z });
     const near = [...cities.values()].sort((x, y) => y.z - x.z).slice(0, 8).map((c) => ({ key: `near|${c.a}|${c.city}`, label: `Near ${c.city}, ${c.a}` }));
     const counties = index.counties.filter(([c]) => flat(c).startsWith(t)).sort((x, y) => y[2] - x[2]).slice(0, 6).map(([c, a]) => ({ key: `county|${a}|${c}`, label: `${c}, ${a}` }));
     const districts = index.districts.filter((r) => (" " + flat(r[0])).includes(" " + t))
@@ -202,7 +205,7 @@ export default function Explore() {
       <header><a href="/" className="mark">teachers.fyi</a></header>
       <main>
         <h1 className="hidden">Explore teacher pay</h1>
-        <form className="ask" role="search" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); if (q.trim()) search(q.trim()); }}>
+        <form className="ask" role="search" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); if (q.trim()) submit(q.trim()); }}>
           <SearchIcon />
           <input aria-label="Ask about teacher pay" value={q} onChange={(e) => setQ(e.target.value)} onFocus={wantIndex} placeholder={EXAMPLES[0]} enterKeyHint="search" maxLength={300} />
           <button type="submit" className="btn-ink">Search</button>
@@ -212,9 +215,10 @@ export default function Explore() {
             {status === "busy" && <span>Searching</span>}
             {status === "miss" && <span>No filter matches that.</span>}
             {status === "failed" && <span>Search didn&rsquo;t load. Try again.</span>}
-            {status !== "busy" && EXAMPLES.map((t) => <button key={t} type="button" className="eg" onClick={() => search(t)}>{t}</button>)}
+            {status !== "busy" && EXAMPLES.map((t) => <button key={t} type="button" className="eg" onClick={() => submit(t)}>{t}</button>)}
           </div>
         )}
+        {!status && unused.length > 0 && <p className="unused" aria-live="polite">Not used: {unused.map((u) => `\u201c${u}\u201d`).join(", ")}</p>}
         <div className="filters">
           <Finder label="Place" value={place} ringed={said.includes("loc")} placeholder="State, city, county or district" find={findPlace} onOpen={wantIndex} onPick={pickPlace} />
           <Pick label="Role" ring={ring("role")} value={f.role} onChange={(x) => change({ role: x as Role, ...(isTeacher(x as Role) ? {} : { grades: "" }) })} groups={ROLE_GROUPS.map(([t, r]) => [t, Object.entries(r)])} />

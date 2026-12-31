@@ -1,0 +1,488 @@
+[
+{
+"q": "kindergarten teacher pay in Boise",
+"want": {
+"grades": "prek",
+"loc": "ID",
+"near": "Boise"
+}
+},
+{
+"q": "Wichita middle school science teacher salary",
+"want": {
+"role": "science",
+"grades": "middle",
+"loc": "KS",
+"near": "Wichita"
+}
+},
+{
+"q": "what would a speech therapist earn in Columbus Ohio",
+"want": {
+"role": "speech",
+"loc": "OH",
+"near": "Columbus"
+}
+},
+{
+"q": "Spanish teacher, Albuquerque, five years",
+"want": {
+"role": "languages",
+"exp": 5,
+"loc": "NM",
+"near": "Albuquerque"
+}
+},
+{
+"q": "gym teacher salary Little Rock",
+"want": {
+"role": "pe",
+"loc": "AR",
+"near": "Little Rock"
+}
+},
+{
+"q": "how much does a school nurse make in Reno",
+"want": {
+"role": "nurse",
+"loc": "NV",
+"near": "Reno"
+}
+},
+{
+"q": "band director pay in Lubbock",
+"want": {
+"role": "arts",
+"loc": "TX",
+"near": "Lubbock"
+}
+},
+{
+"q": "AP history teacher in Richmond Virginia",
+"want": {
+"role": "social",
+"grades": [
+"",
+"high"
+],
+"loc": "VA",
+"near": "Richmond"
+}
+},
+{
+"q": "school psychologist with a doctorate near Portland Oregon",
+"want": {
+"role": "psychologist",
+"degree": "d",
+"loc": "OR",
+"near": "Portland"
+}
+},
+{
+"q": "principal pay in Cleveland",
+"want": {
+"role": "principal",
+"loc": "OH",
+"near": "Cleveland"
+}
+},
+{
+"q": "vice principal salary Baton Rouge",
+"want": {
+"role": "asstprincipal",
+"loc": "LA",
+"near": "Baton Rouge"
+}
+},
+{
+"q": "teacher with specialist degree in Savannah",
+"want": {
+"degree": "s",
+"loc": "GA",
+"near": "Savannah"
+}
+},
+{
+"q": "masters +30 twelve years Rochester NY",
+"want": {
+"degree": "m30",
+"exp": 10,
+"loc": "NY",
+"near": "Rochester"
+}
+},
+{
+"q": "bachelors only first year teacher Knoxville",
+"want": {
+"degree": "b",
+"exp": 0,
+"loc": "TN",
+"near": "Knoxville"
+}
+},
+{
+"q": "25 years in the classroom, Tacoma",
+"want": {
+"exp": 25,
+"loc": "WA",
+"near": "Tacoma"
+}
+},
+{
+"q": "teaching jobs paying at least 90k near San Jose",
+"want": {
+"min": 90000,
+"loc": "CA",
+"near": "San Jose"
+}
+},
+{
+"q": "who pays more than $65,000 in Kansas",
+"want": {
+"min": 65000,
+"loc": "KS"
+}
+},
+{
+"q": "starting teacher salary Utah",
+"want": {
+"exp": 0,
+"loc": "UT"
+}
+},
+{
+"q": "what do first year teachers get in Fargo",
+"want": {
+"exp": 0,
+"loc": "ND",
+"near": "Fargo"
+}
+},
+{
+"q": "highest salary a teacher can reach in Vermont",
+"want": {
+"exp": 99,
+"loc": "VT"
+}
+},
+{
+"q": "maximum pay on the scale for teachers, Dayton Ohio",
+"want": {
+"exp": 99,
+"kind": [
+"",
+"posted"
+],
+"loc": "OH",
+"near": "Dayton"
+}
+},
+{
+"q": "salary schedule for teachers in Lincoln Nebraska",
+"want": {
+"kind": "posted",
+"loc": "NE",
+"near": "Lincoln"
+}
+},
+{
+"q": "what are nurses actually being paid in Harrisburg PA schools",
+"want": {
+"role": "nurse",
+"kind": "paid",
+"loc": "PA",
+"near": "Harrisburg"
+}
+},
+{
+"q": "real take of teachers in Tulsa, not the schedule",
+"want": {
+"kind": "paid",
+"loc": "OK",
+"near": "Tulsa"
+}
+},
+{
+"q": "Fort Worth ISD math teacher",
+"want": {
+"role": "math",
+"loc": "TX",
+"district": "4819700"
+}
+},
+{
+"q": "Mesa Public Schools counselor",
+"want": {
+"role": "counselor",
+"loc": "AZ",
+"district": "0404970"
+}
+},
+{
+"q": "Omaha Public Schools 10 years masters",
+"want": {
+"exp": 10,
+"degree": "m",
+"loc": "NE",
+"district": "3174820"
+}
+},
+{
+"q": "Northside ISD San Antonio starting pay",
+"want": {
+"exp": 0,
+"loc": "TX",
+"district": "4833120"
+}
+},
+{
+"q": "Fairfax County Public Schools special education",
+"want": {
+"role": "sped",
+"loc": "VA",
+"district": "5101260"
+}
+},
+{
+"q": "Fresno Unified pay with a master's",
+"want": {
+"degree": "m",
+"loc": "CA",
+"district": "0614550"
+}
+},
+{
+"q": "Round Rock ISD librarian",
+"want": {
+"role": "librarian",
+"loc": "TX",
+"district": "4838080"
+}
+},
+{
+"q": "Anchorage School District top step",
+"want": {
+"exp": 99,
+"loc": "AK",
+"district": "0200180"
+}
+},
+{
+"q": "Orange County California teachers 15 years",
+"want": {
+"exp": 15,
+"loc": "CA",
+"county": "Orange County"
+}
+},
+{
+"q": "Bucks County english teacher",
+"want": {
+"role": "english",
+"loc": "PA",
+"county": "Bucks County"
+}
+},
+{
+"q": "King County Washington counselors",
+"want": {
+"role": "counselor",
+"loc": "WA",
+"county": "King County"
+}
+},
+{
+"q": "Harris County high school math",
+"want": {
+"role": "math",
+"grades": "high",
+"loc": "TX",
+"county": "Harris County"
+}
+},
+{
+"q": "teacher pay in every state",
+"want": {
+"loc": "us"
+}
+},
+{
+"q": "which state pays new teachers the most",
+"want": {
+"exp": 0,
+"loc": "us",
+"metric": "st"
+}
+},
+{
+"q": "compare teacher salaries across the US",
+"want": {
+"loc": "us"
+}
+},
+{
+"q": "Montana",
+"want": {
+"loc": "MT"
+}
+},
+{
+"q": "Dallas",
+"want": {
+"loc": "TX",
+"near": "Dallas"
+}
+},
+{
+"q": "reading specialists in Virginia",
+"want": {
+"role": "reading",
+"loc": "VA"
+}
+},
+{
+"q": "instructional coach, Denver area",
+"want": {
+"role": "coach",
+"loc": "CO",
+"near": "Denver"
+}
+},
+{
+"q": "occupational therapist in schools near Tampa",
+"want": {
+"role": "ot",
+"loc": "FL",
+"near": "Tampa"
+}
+},
+{
+"q": "ESL teacher Houston 3 years",
+"want": {
+"role": "biling",
+"exp": 3,
+"loc": "TX",
+"near": "Houston"
+}
+},
+{
+"q": "auto shop teacher in Yakima",
+"want": {
+"role": "cte",
+"loc": "WA",
+"near": "Yakima"
+}
+},
+{
+"q": "1st grade teacher Scranton with a masters",
+"want": {
+"grades": "elem",
+"degree": "m",
+"loc": "PA",
+"near": "Scranton"
+}
+},
+{
+"q": "8th grade english in Norman Oklahoma",
+"want": {
+"role": "english",
+"grades": "middle",
+"loc": "OK",
+"near": "Norman"
+}
+},
+{
+"q": "high school teacher Amarillo",
+"want": {
+"grades": "high",
+"loc": "TX",
+"near": "Amarillo"
+}
+},
+{
+"q": "preschool teacher in Bellingham",
+"want": {
+"grades": "prek",
+"loc": "WA",
+"near": "Bellingham"
+}
+},
+{
+"q": "techer salery in albuqerque",
+"want": {
+"loc": "NM",
+"near": "Albuquerque"
+}
+},
+{
+"q": "chemistry teachr clevland ohio 10 yrs",
+"want": {
+"role": "science",
+"grades": [
+"",
+"high"
+],
+"exp": 10,
+"loc": "OH",
+"near": "Cleveland"
+}
+},
+{
+"q": "twin cities teacher pay",
+"want": {
+"loc": "MN",
+"near": "Minneapolis"
+}
+},
+{
+"q": "thinking about leaving Phoenix schools, what would I get in Tucson with 8 years",
+"want": {
+"exp": 8,
+"loc": "AZ",
+"near": "Tucson"
+}
+},
+{
+"q": "is 55k normal for a third year teacher in Tulsa",
+"want": {
+"exp": 3,
+"loc": "OK",
+"near": "Tulsa"
+}
+},
+{
+"q": "my wife teaches PE and has 20 years in, we're moving to Spokane",
+"want": {
+"role": "pe",
+"exp": 20,
+"loc": "WA",
+"near": "Spokane"
+}
+},
+{
+"q": "teachers in Oklahoma City with free housing",
+"want": {
+"loc": "OK",
+"near": "Oklahoma City"
+}
+},
+{
+"q": "districts in Idaho that sponsor visas",
+"want": {
+"loc": "ID"
+}
+},
+{
+"q": "teacher pay",
+"want": {}
+},
+{
+"q": "social workers in Pittsburgh schools with MSW",
+"want": {
+"role": "socialworker",
+"degree": "m",
+"loc": "PA",
+"near": "Pittsburgh"
+}
+}
+]

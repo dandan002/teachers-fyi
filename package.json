@@ -9,6 +9,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "score": "vitest run -c vitest.score.config.ts",
     "data": "python3 scripts/build_data.py"
   },
   "dependencies": {

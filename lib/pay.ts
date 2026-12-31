@@ -177,14 +177,16 @@ export function miles(ax: number, ay: number, bx: number, by: number) {
 }
 
 /** "Dallas, TX" sits where its districts' offices are, weighted by schools. */
-export function cityCenter(districts: { t?: string; x?: number | null; y?: number | null; z?: number }[], city: string): [number, number] | null {
+export function cityCenter(districts: { t?: string; x?: number | null; y?: number | null; z?: number }[], city: string, towns: [string, number, number][] = []): [number, number] | null {
   let w = 0, x = 0, y = 0;
   for (const d of districts) {
     if (d.x == null || d.y == null || d.t?.toLowerCase() !== city.toLowerCase()) continue;
     const k = (d.z ?? 0) + 1;
     w += k; x += d.x * k; y += d.y * k;
   }
-  return w ? [x / w, y / w] : null;
+  if (w) return [x / w, y / w];
+  const town = towns.find(([t]) => t.toLowerCase() === city.toLowerCase());
+  return town ? [town[1], town[2]] : null;
 }
 
 export type Hit = { d: District; f: Figure; third: 0 | 1 | 2 };
@@ -215,7 +217,7 @@ export function view(s: StateData, f: Filters, detail: Detail | null = null): Vi
   let place = s.districts;
   if (f.district) place = place.filter((d) => d.i === f.district);
   else if (f.near) {
-    const c = cityCenter(place, f.near);
+    const c = cityCenter(place, f.near, s.towns);
     if (c) place = place.filter((d) => d.x != null && d.y != null && miles(c[0], c[1], d.x, d.y) <= NEAR_MILES);
   } else if (f.county) place = place.filter((d) => d.c === f.county);
   const found = place.flatMap((d) => {
