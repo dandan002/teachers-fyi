@@ -447,6 +447,43 @@ def assignments(district, places):
     return out, {k: "median" if True in v else "average" for k, v in medians.items()}
 
 
+# Places whose individual staff records we hold. A city district opens its own page.
+RECORDS = {"PA": ("Pennsylvania", "PA"), "WA": ("Washington", "WA"), "OK": ("Oklahoma", "OK"), "ND": ("North Dakota", "ND"), "GA": ("Georgia", "GA"),
+           "NYC": ("New York City", "NY"), "CHI": ("Chicago", "IL")}
+
+
+def by_place(district_of, detail):
+    """One figure per role and place, straight from the aggregates of individual records. Published averages are only named."""
+    path = SRC / "records/pay-aggregates.csv.gz"
+    if not path.exists():
+        return None
+    places, pay = {}, defaultdict(lambda: defaultdict(dict))
+    for r in rows(path):
+        if r["geography"] != "place" or r["place"] not in RECORDS or r["band"] != "All":
+            continue
+        teacher = r["role"] == "teacher"
+        code = "teacher" if teacher and r["subject"] == "All" else SUBJECTS.get(r["subject"]) if teacher else STAFF.get(r["role"]) or (r["role"] if r["role"] in ROLES else None)
+        splits = [f"g:{LEVELS.get(r['level'])}"] * (r["level"] != "All") + [f"d:{DEGREE.get(r['degree'])}"] * (r["degree"] != "All")
+        v, p25, p75 = num(r["median"]), num(r["p25"]), num(r["p75"])
+        if not code or not v or len(splits) > 1 or (splits and splits[0].endswith("None")):
+            continue
+        id = r["place"]
+        name, a = RECORDS[id]
+        places[id] = {"id": id, "n": name, "a": a, "y": r["school_year"], "note": r["basis"]}
+        if id in district_of:
+            places[id]["d"] = district_of[id]
+        if "total" in r["pay_kind"]:
+            places[id]["x"] = 1
+        pay[code][splits[0] if splits else ""][id] = [round(v), int(float(r["n"])), *([round(p25), round(p75)] if p25 and p75 and p25 < p75 else [])]
+    have = {code: {places[i]["a"] for i in by.get("", {})} for code, by in pay.items()}
+    published = defaultdict(list)
+    for a, codes in sorted(detail.items()):
+        for code in codes:
+            if code != "teacher" and a not in have.get(code, ()):
+                published[code].append(a)
+    return {"places": [places[i] for i in RECORDS if i in places], "pay": pay, "published": published}
+
+
 def main():
     places = Places()
     best, (pay, names) = posted(), paid(places)
@@ -565,6 +602,10 @@ def main():
         summary.append({**s, "posted": np, "paid": na, "total": len(ds)})
         index += [[d["n"], a, d["i"], d.get("t", ""), d.get("x"), d.get("y"), d.get("z", 0)] for d in ds]
     dump(OUT / "states.json", summary)
+    chicago = next((d["i"] for d in D["IL"].values() if d["n"].startswith("Chicago Public Schools")), None)
+    roles = by_place({"NYC": NYC, "CHI": chicago}, detail)
+    if roles:
+        dump(OUT / "places.json", roles)
     for a, ds in D.items():
         for d in ds.values():
             if d.get("c"):

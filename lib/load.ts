@@ -1,5 +1,5 @@
 import type { FeatureCollection, Geometry } from "geojson";
-import type { Detail, Full, PlaceIndex, SchoolRow, StateData } from "./types";
+import type { Detail, Full, PlaceIndex, RolePlaces, SchoolRow, StateData } from "./types";
 
 const cache = new Map<string, Promise<unknown>>();
 function get<T>(url: string): Promise<T> {
@@ -19,5 +19,6 @@ export const loadState = (a: string) => get<StateData>(`/data/d/${a}.json`);
 export const loadDetail = (a: string, code: string) => get<Detail>(`/data/r/${a}-${code}.json`);
 export const loadFull = (a: string) => get<Record<string, Full>>(`/data/f/${a}.json`);
 export const loadSchools = (a: string) => get<SchoolRow[]>(`/data/s/${a}.json`);
+export const loadPlaces = () => get<RolePlaces>("/data/places.json");
 export const loadIndex = () => get<PlaceIndex>("/data/index.json");
 export const loadCounties = (a: string) => get<Counties>(`/geo/${a}.json`);
