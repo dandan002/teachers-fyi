@@ -16,7 +16,7 @@ export default function Terms() {
       <h2>What the figures mean</h2>
       <ul>
         <li><b>Posted</b> pay is what a district&rsquo;s or state&rsquo;s salary schedule says. It usually leaves out stipends and benefits.</li>
-        <li><b>Paid</b> figures are medians or averages of what staff were paid, taken from state records.</li>
+        <li><b>Paid</b> figures are medians or averages of what staff were paid, taken from state or district records.</li>
         <li><b>≈</b> marks a figure that rests on an assumption, which the page explains.</li>
         <li>Figures come from different school years. The year is shown with them.</li>
       </ul>
