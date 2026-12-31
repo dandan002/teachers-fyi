@@ -1,0 +1,308 @@
+[
+{
+"n": "Alabama",
+"a": "AL",
+"avg": 62985,
+"st": 47955
+},
+{
+"n": "Alaska",
+"a": "AK",
+"avg": 81450,
+"st": 53650
+},
+{
+"n": "Arizona",
+"a": "AZ",
+"avg": 64291,
+"st": 44869
+},
+{
+"n": "Arkansas",
+"a": "AR",
+"avg": 59193,
+"st": 50076
+},
+{
+"n": "California",
+"a": "CA",
+"avg": 103552,
+"st": 59424
+},
+{
+"n": "Colorado",
+"a": "CO",
+"avg": 72781,
+"st": 45489
+},
+{
+"n": "Connecticut",
+"a": "CT",
+"avg": 89593,
+"st": 51053
+},
+{
+"n": "Delaware",
+"a": "DE",
+"avg": 76570,
+"st": 49344
+},
+{
+"n": "Florida",
+"a": "FL",
+"avg": 56663,
+"st": 49435
+},
+{
+"n": "Georgia",
+"a": "GA",
+"avg": 71524,
+"st": 48722
+},
+{
+"n": "Hawaii",
+"a": "HI",
+"avg": 75860,
+"st": 51835
+},
+{
+"n": "Idaho",
+"a": "ID",
+"avg": 62786,
+"st": 46253
+},
+{
+"n": "Illinois",
+"a": "IL",
+"avg": 78495,
+"st": 46655
+},
+{
+"n": "Indiana",
+"a": "IN",
+"avg": 61661,
+"st": 45958
+},
+{
+"n": "Iowa",
+"a": "IA",
+"avg": 65312,
+"st": 48139
+},
+{
+"n": "Kansas",
+"a": "KS",
+"avg": 61470,
+"st": 44163
+},
+{
+"n": "Kentucky",
+"a": "KY",
+"avg": 60594,
+"st": 41901
+},
+{
+"n": "Louisiana",
+"a": "LA",
+"avg": 56785,
+"st": 46850
+},
+{
+"n": "Maine",
+"a": "ME",
+"avg": 65621,
+"st": 44152
+},
+{
+"n": "Maryland",
+"a": "MD",
+"avg": 87409,
+"st": 57293
+},
+{
+"n": "Massachusetts",
+"a": "MA",
+"avg": 93554,
+"st": 54216
+},
+{
+"n": "Michigan",
+"a": "MI",
+"avg": 71023,
+"st": 43093
+},
+{
+"n": "Minnesota",
+"a": "MN",
+"avg": 76234,
+"st": 46477
+},
+{
+"n": "Mississippi",
+"a": "MS",
+"avg": 54975,
+"st": 43814
+},
+{
+"n": "Missouri",
+"a": "MO",
+"avg": 57366,
+"st": 40682
+},
+{
+"n": "Montana",
+"a": "MT",
+"avg": 59305,
+"st": 36682
+},
+{
+"n": "Nebraska",
+"a": "NE",
+"avg": 63326,
+"st": 39561
+},
+{
+"n": "Nevada",
+"a": "NV",
+"avg": 74812,
+"st": 49731
+},
+{
+"n": "New Hampshire",
+"a": "NH",
+"avg": 69432,
+"st": 44010
+},
+{
+"n": "New Jersey",
+"a": "NJ",
+"avg": 84974,
+"st": 58727
+},
+{
+"n": "New Mexico",
+"a": "NM",
+"avg": 69736,
+"st": 54372
+},
+{
+"n": "New York",
+"a": "NY",
+"avg": 98655,
+"st": 51612
+},
+{
+"n": "North Carolina",
+"a": "NC",
+"avg": 60323,
+"st": 44952
+},
+{
+"n": "North Dakota",
+"a": "ND",
+"avg": 60704,
+"st": 45252
+},
+{
+"n": "Ohio",
+"a": "OH",
+"avg": 70586,
+"st": 42222
+},
+{
+"n": "Oklahoma",
+"a": "OK",
+"avg": 61931,
+"st": 41294
+},
+{
+"n": "Oregon",
+"a": "OR",
+"avg": 81657,
+"st": 46854
+},
+{
+"n": "Pennsylvania",
+"a": "PA",
+"avg": 79078,
+"st": 52198
+},
+{
+"n": "Rhode Island",
+"a": "RI",
+"avg": 85772,
+"st": 48242
+},
+{
+"n": "South Carolina",
+"a": "SC",
+"avg": 64050,
+"st": 48426
+},
+{
+"n": "South Dakota",
+"a": "SD",
+"avg": 58486,
+"st": 47196
+},
+{
+"n": "Tennessee",
+"a": "TN",
+"avg": 61222,
+"st": 47230
+},
+{
+"n": "Texas",
+"a": "TX",
+"avg": 63749,
+"st": 49465
+},
+{
+"n": "Utah",
+"a": "UT",
+"avg": 72882,
+"st": 57849
+},
+{
+"n": "Vermont",
+"a": "VT",
+"avg": 71871,
+"st": 46963
+},
+{
+"n": "Virginia",
+"a": "VA",
+"avg": 69254,
+"st": 50448
+},
+{
+"n": "Washington",
+"a": "WA",
+"avg": 96589,
+"st": 60658
+},
+{
+"n": "District of Columbia",
+"a": "DC",
+"avg": 95077,
+"st": 64640
+},
+{
+"n": "West Virginia",
+"a": "WV",
+"avg": 58099,
+"st": 45294
+},
+{
+"n": "Wisconsin",
+"a": "WI",
+"avg": 67794,
+"st": 43288
+},
+{
+"n": "Wyoming",
+"a": "WY",
+"avg": 65668,
+"st": 51776
+}
+]

@@ -1,0 +1,396 @@
+#!/usr/bin/env python3
+"""Turn the collected pay files into the small JSON files the site loads.
+
+    PAY_DATA=/path/to/pay-data python3 scripts/build_data.py
+
+PAY_DATA holds official-2026-12/, district-schedules/ and nces/. Writes public/data/.
+Posted schedules and paid salaries stay separate all the way through.
+"""
+import csv, gzip, json, os, re, sys, unicodedata
+from collections import Counter, defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SRC = Path(os.environ.get("PAY_DATA", "/mnt/project-files/pay-data"))
+OUT = ROOT / "public" / "data"
+YEARS = [0, 5, 10, 20]              # plus the top of the schedule
+OLDEST = "2023-24"                  # older posted schedules are left out
+ROLES = ("teacher", "counselor", "librarian", "nurse")
+BANDS = ["All", "0", "1-5", "6-10", "11-20", "21-30", "31+"]
+STATE_NAMES = {s["a"]: s["n"] for s in json.loads((ROOT / "scripts/nea-state-pay.json").read_text())}
+
+
+def rows(path):
+    op = gzip.open if str(path).endswith(".gz") else open
+    with op(path, "rt", encoding="utf-8-sig", errors="replace", newline="") as f:
+        yield from csv.DictReader(f)
+
+
+def num(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
+
+
+# ---------- which district is this? ----------
+
+NOISE = r"\b(public|schools?|districts?|sch|dist|system|the|of|city|cty|county|co|unified|independent|isd|usd|cisd|community|comm|consolidated|cons|area|sd|town|township|twp|borough|boro|division|corporation|corp|no|number|r|re|joint|jt|csd|local|unit|parish|administrative|supervisory|union|su|regional|reg|municipal|central|special|elementary|elem|high|exempted|village)\b"
+
+
+def plain(s):
+    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+    s = re.sub(r"\(.*?\)", " ", s).replace("&", " and ").replace("saint ", "st ")
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", s)).strip()
+
+
+def loose(s):
+    return re.sub(r"\s+", " ", re.sub(NOISE, " ", plain(s))).strip()
+
+
+def idkey(s):
+    """State IDs differ only in punctuation and leading zeros between files."""
+    return re.sub(r"[^A-Z0-9]", "", (s or "").upper()).lstrip("0")
+
+
+class Places:
+    def __init__(self):
+        folder = SRC / "nces"
+        find = lambda pat: sorted(p for p in folder.rglob("*") if re.search(pat, p.name, re.I) and p.suffix.lower() in (".csv", ".txt"))
+        geo, ccd = find(r"geocode.*lea"), find(r"ccd_lea_029")
+        if not geo or not ccd:
+            sys.exit(f"Need the NCES district geocodes and ccd_lea_029 directory in {folder}")
+        self.leas, self.by_id = {}, defaultdict(dict)
+        self.known = {}
+        for r in rows(folder / "did-to-leaid.csv") if (folder / "did-to-leaid.csv").exists() else ():
+            if r["LEAID"]:
+                self.known[r["state"], r["did"]] = r["LEAID"].zfill(7)
+        self.by_name, self.by_loose = defaultdict(lambda: defaultdict(set)), defaultdict(lambda: defaultdict(set))
+        sep = "|" if "|" in geo[-1].open(errors="replace").readline() else ","
+        with geo[-1].open(encoding="utf-8-sig", errors="replace", newline="") as f:
+            for r in csv.DictReader(f, delimiter=sep):
+                r = {k.upper(): v for k, v in r.items() if k}
+                lat, lon = num(r.get("LAT")), num(r.get("LON"))
+                if lat is None or lon is None:
+                    continue
+                self.leas[r["LEAID"].zfill(7)] = dict(name=r["NAME"], state=r["STATE"], city=r.get("CITY", ""), county=r.get("NMCNTY", ""), lat=lat, lon=lon, type="", schools=0)
+        for r in rows(ccd[-1]):
+            i = r["LEAID"].zfill(7)
+            if i not in self.leas:
+                continue
+            self.leas[i]["type"] = r.get("LEA_TYPE", "")
+            self.leas[i]["schools"] = int(num(r.get("OPERATIONAL_SCHOOLS")) or 0)
+            st = r.get("ST_LEAID", "")
+            self.by_id[r["ST"]][idkey(st.split("-", 1)[1] if "-" in st else st)] = i
+        for i, p in self.leas.items():
+            self.by_name[p["state"]][plain(p["name"])].add(i)
+            self.by_loose[p["state"]][loose(p["name"])].add(i)
+
+    def close(self, a, b):
+        """Same place name once words like 'district' are gone."""
+        a, b = set(loose(a).split()), set(loose(b).split())
+        return bool(a & b) or not a or not b
+
+    def pick(self, ids, county):
+        ids = [i for i in ids if self.leas[i]["type"] in ("1", "2", "")] or list(ids)
+        if len(ids) > 1 and county:
+            ids = [i for i in ids if plain(county).split(" county")[0] in plain(self.leas[i]["county"])] or ids
+        return ids[0] if len(ids) == 1 else None
+
+    def match(self, state, did, name, county=""):
+        did = did.strip()
+        if self.known.get((state, did)) in self.leas:
+            return self.known[state, did]
+        if re.fullmatch(r"\d{7}", did) and did in self.leas and self.leas[did]["state"] == state and self.close(name, self.leas[did]["name"]):
+            return did
+        keys = [idkey(did)]
+        if state == "MA":
+            keys.append(idkey(did[:4]))
+        for k in keys:
+            i = self.by_id[state].get(k)
+            if i and self.close(name, self.leas[i]["name"]):
+                return i
+        for table, key in ((self.by_name, plain(name)), (self.by_loose, loose(name))):
+            if key and table[state].get(key):
+                i = self.pick(table[state][key], county)
+                if i:
+                    return i
+        return None
+
+
+# ---------- lanes: which column does a bachelor's or master's sit in? ----------
+
+NOT_CREDENTIALED = re.compile(r"intern|emerg|permit|non-?\s?cred|waiver|prov|below|under|uncert|non-cert|sub\b|cte|voc|<\s*ba", re.I)
+BA = re.compile(r"^(level i\s+)?(class ii \()?(rank iii(?!\s*\+)|t-?\s?4\b|b(a|s|se|\.a\.)?(chelor'?s?)?( degree)?)(\s*(/|or)\s*bs)?(\s*\+\s*0|00)?(\s*\((ba|initial[^)]*|bac1|iii)\))*\)?\s*(bachelor'?s?)?$", re.I)
+MA = re.compile(r"^(level i\s+)?(rank ii(?!i)(\s*\(ma\))?|t-?\s?5\b|m(a|s|se|ed|\.a\.)?(aster'?s?)?( degree)?)(\s*(/|or)\s*ms)?(\s*\+\s*0|00)?(\s*\((ma|iv)\))*\s*(master'?s?)?$", re.I)
+MA_OR = re.compile(r"\b(or|/)\s*ma(?!\s*\+)\b|^ma\s*(or|/)|\bclass iii \(ba\+30 or ma\)|/ma$|\+ma$", re.I)
+BASE = re.compile(r"^(base( pay)?|all|salary|single|teacher|certified|new hire)$", re.I)
+
+
+def choose_lanes(lanes):
+    """(bachelor lane, bachelor is a guess, master lane, master is a guess)"""
+    good = [l for l in lanes if not NOT_CREDENTIALED.search(l) or l.lower().startswith("rank iii")]
+    ba = next((l for l in good if BA.match(l.strip())), None)
+    ma = next((l for l in good if MA.match(l.strip())), None)
+    ma_guess = ba_guess = False
+    if not ba:
+        ba = next((l for l in good if BASE.match(l.strip())), None)
+    if not ba and good:
+        ba = next((l for l in good if re.match(r"b", l.strip(), re.I)), None) or good[0]
+        ba_guess = True
+    if not ma:
+        ma = next((l for l in good if MA_OR.search(l)), None)
+    return ba, ba_guess, ma, ma_guess
+
+
+def points(steps):
+    """[(years|None, position, pay)] -> pay at 0, 5, 10, 20 years and the top, and whether years were read off step order."""
+    known = [(y, p) for y, _, p in steps if y is not None]
+    if known and len(known) >= len([s for s in steps if s[0] is None]):
+        known.sort()
+        by = {}
+        for y, p in known:
+            by.setdefault(y, p)
+        ys = sorted(by)
+        top = max(p for _, _, p in steps)
+        if len(ys) < 6:                      # a few benchmark years, not a full schedule
+            return [by.get(y) for y in YEARS] + [top if len(steps) > 1 else None], False
+        return [by[max(z for z in ys if z <= max(y, ys[0]))] for y in YEARS] + [top], False
+    pays = [p for _, _, p in steps]
+    if len(pays) < 6:
+        return [pays[0], None, None, None, max(pays) if len(pays) > 1 else None], False
+    return [pays[min(y, len(pays) - 1)] for y in YEARS] + [max(pays)], True
+
+
+# Link to the page that explains a file, not to a program someone has to run.
+PAGES = {"https://www3.cde.ca.gov/ds-downloads/fd/cs/j902425.exe": "https://www.cde.ca.gov/ds/fd/cs/"}
+
+
+def posted():
+    """Best posted schedule for each (state, did, role)."""
+    groups = defaultdict(lambda: defaultdict(list))
+    meta = {}
+
+    def add(r, origin, covers=()):
+        pay = num(r["pay"])
+        role = r["role"]
+        year = r["school_year"] or ""
+        if role not in ROLES or not pay or not 25000 <= pay <= 260000 or not OLDEST <= year <= "2026-27":
+            return
+        days = num(r.get("contract_days"))
+        if days and days > 215:              # eleven and twelve month versions
+            return
+        for ro in (role, *covers):
+            key = (r["state"], r["did"], r["district"], ro, year, origin)
+            groups[key][r["lane"].strip()].append((num(r["years"]), r["step"], pay))
+            meta.setdefault(key, (r.get("county") or "", r["source_url"]))
+
+    for r in rows(SRC / "official-2026-12/schedules.csv.gz"):
+        if not r["flag"]:
+            covers = [x for x in ("counselor", "librarian", "nurse") if r.get("covers_" + x) == "Y"]
+            add(r, "state" if r["basis"] == "state collection" else "district", covers)
+    for r in rows(SRC / "district-schedules/district-schedules.csv"):
+        if not r["check"].startswith("unchecked"):
+            add(r, "district")
+
+    best = {}
+    for key, lanes in groups.items():
+        state, did, name, role, year, origin = key
+        ba, ba_guess, ma, ma_guess = choose_lanes(list(lanes))
+        if not ba:
+            continue
+        b, step_b = points(lanes[ba])
+        m, step_m = points(lanes[ma]) if ma else (None, False)
+        # Only a first and last step is still useful; nothing at all is not.
+        if not any(b):
+            continue
+        # Some sources print an old master's column that sits under the state minimum.
+        if m and m[0] and b[0] and m[0] < b[0]:
+            m = None
+        # A step that pays less than the one before it was misread or mislabelled.
+        for v in filter(None, (b, m)):
+            for i in range(1, 4):
+                if v[i] and any(x and x > v[i] + 1 for x in v[:i]):
+                    v[i] = None
+        rec = {"y": year, "b": [round(x) if x else None for x in b], "u": PAGES.get(meta[key][1], meta[key][1])}
+        if m and any(m):
+            rec["m"] = [round(x) if x else None for x in m]
+        flags = ("s" if step_b or step_m else "") + ("l" if ba_guess else "") + ("m" if ma_guess else "")
+        if flags:
+            rec["f"] = flags
+        size = sum(len(v) for v in lanes.values())
+        best[key] = (rec, size, meta[key][0])
+    return best
+
+
+def paid():
+    """Actual pay: state staff files (medians) and state-published district averages."""
+    out = defaultdict(dict)
+    names = {}
+    degree = {"All": "a", "BA": "b", "MA": "m"}
+    for r in rows(SRC / "official-2026-12/actual-pay.csv"):
+        v, d = num(r["median"]), degree.get(r["degree"])
+        if v and d and r["role"] in ROLES and r["band"] in BANDS:
+            k = (r["state"], r["did"])
+            names[k] = (r["district"], r["county"], r["school_year"])
+            out[k].setdefault(r["role"], {}).setdefault(d, {})[r["band"]] = [round(v), int(float(r["n"])), *([round(num(r["p25"])), round(num(r["p75"]))] if num(r["p25"]) and num(r["p75"]) else [])]
+    for r in rows(SRC / "official-2026-12/district-averages.csv"):
+        v = num(r["average_pay"])
+        if v and r["role"] in ROLES and r["years_band"] in BANDS:
+            k = (r["state"], r["did"])
+            names.setdefault(k, (r["district"], r["county"], r["school_year"]))
+            n = num(r["staff"]) or num(r["fte"])
+            out[k].setdefault(r["role"], {}).setdefault("a", {})[r["years_band"]] = [round(v), round(n) if n else None]
+    return out, names
+
+
+SMALL = {"of", "the", "and", "in", "at", "for"}
+KEEP = {"ISD", "CISD", "SD", "USD", "CSD", "RSD", "CS", "SU", "SAU", "UHSD", "ESD", "CUSD", "CCSD", "R-I", "R-II", "R-III", "R-IV", "II", "III", "IV", "VI", "VII", "VIII", "KIPP", "IDEA", "YES", "MSD", "JT", "IU", "CTC", "AVTS", "RE", "STEM"}
+
+
+def tidy(name):
+    """Title-case names that arrive in capitals."""
+    name = name.replace(" (single statewide district)", "").replace(" (10-month)", "")
+    name = re.sub(r"\s+", " ", name).strip()
+    if name.upper() != name:
+        return name
+    words = []
+    for i, w in enumerate(name.split(" ")):
+        if w in KEEP or re.search(r"\d", w):
+            words.append(w)
+        elif i and w.lower() in SMALL:
+            words.append(w.lower())
+        else:
+            words.append(re.sub(r"(^|[-/(.])([a-z])", lambda m: m[1] + m[2].upper(), w.lower()).replace("Mc", "Mc", 1))
+    s = " ".join(words)
+    return re.sub(r"\bMc([a-z])", lambda m: "Mc" + m[1].upper(), s)
+
+
+PAID_KIND = {"PA": "median", "WA": "median", "OK": "median", "ND": "median", "NJ": "median"}
+PAID_NOTE = {
+    "WA": "Base contract only. Most Washington districts add extra pay on top.",
+    "TX": "Average base pay.",
+    "CA": "Average place on the schedule, weighted by teachers.",
+    "MA": "Total salaries divided by full-time positions.",
+    "NJ": "Median salary the state publishes.",
+    "VT": "Some figures cover a whole supervisory union.",
+    "VA": "Includes librarians and counselors.",
+    "OK": "Base salary, without extra duties.",
+    "ND": "Base salary, without extra duties.",
+}
+POSTED_NOTE = {
+    "NC": "Districts add a local supplement to the state schedule.",
+    "WV": "Each county's own schedule.",
+    "SC": "Each district's own minimum schedule.",
+    "VA": "Starting pay only.",
+    "CA": "2024–25 for most districts. Newer figures are due in February 2027.",
+}
+STATEWIDE = {"NC": "State schedule", "AL": "State minimum", "MS": "State minimum", "OH": "State minimum", "OK": "State minimum", "SC": "State minimum", "TN": "State minimum"}
+
+
+# Where each state publishes what staff are paid.
+PAID_URL = json.loads((ROOT / "scripts/paid-sources.json").read_text())
+
+
+def main():
+    places = Places()
+    best, (pay, names) = posted(), paid()
+    D = defaultdict(dict)                    # state -> key -> district
+    missed = Counter(); matched = Counter()
+    statewide = defaultdict(dict)
+
+    def district(state, did, name, county, own=False):
+        i = None if own else places.match(state, did, name, county)
+        if state in ("HI", "DC") and did == state:
+            i = i or next((k for k, p in places.leas.items() if p["state"] == state and p["type"] in ("1", "2")), None)
+        (matched if i else missed)[state] += 1
+        key = i or f"{state}-{did}"
+        if key not in D[state]:
+            p = places.leas.get(i)
+            d = {"i": key, "n": tidy(name)}
+            if p:
+                d["c"] = p["county"]
+                d["z"] = p["schools"]
+                d["t"], d["x"], d["y"] = tidy(p["city"].upper()), round(p["lon"], 4), round(p["lat"], 4)
+            elif county:
+                d["c"] = tidy(county) + ("" if re.search(r"county|parish|city", county, re.I) else " County")
+            D[state][key] = d
+        return D[state][key]
+
+    for k in pay:
+        name, county, year = names[k]
+        d = district(k[0], k[1], name, county)
+        if "a" in d:                         # a second agency landed on the same place: keep both
+            d = district(k[0], k[1], name, county, own=True)
+        d["a"], d["ay"] = pay[k], year
+
+    chosen = {}
+    for (state, did, name, role, year, origin), (rec, size, county) in best.items():
+        if did in STATEWIDE and did == state:
+            statewide[state][role] = {**rec, "n": STATEWIDE[state]}
+            continue
+        d = district(state, did, name, county)
+        # Newest year first, then the fuller schedule.
+        rank = (year, "l" not in rec.get("f", ""), sum(x is not None for x in rec["b"]), "m" in rec, size)
+        slot = (state, d["i"], role)
+        if slot not in chosen or rank > chosen[slot][0]:
+            chosen[slot] = (rank, rec)
+    for (state, key, role), (_, rec) in chosen.items():
+        D[state][key].setdefault("p", {})[role] = rec
+
+    # Oklahoma lists the districts that simply use the state minimum.
+    if "teacher" in statewide["OK"]:
+        for r in rows(SRC / "official-2026-12/ok-districts-on-state-minimum.csv"):
+            d = district("OK", r["did"], r["district"], "")
+            if "teacher" not in d.get("p", {}):
+                d.setdefault("p", {})["teacher"] = {k: v for k, v in statewide["OK"]["teacher"].items() if k != "n"}
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "d").mkdir(exist_ok=True)
+    nea = json.loads((ROOT / "scripts/nea-state-pay.json").read_text())
+    index, summary, counties = [], [], Counter()
+    dump = lambda p, o: p.write_text(json.dumps(o, separators=(",", ":"), ensure_ascii=False))
+    for s in nea:
+        a = s["a"]
+        ds = sorted(D[a].values(), key=lambda d: d["n"])
+        np, na = sum("p" in d for d in ds), sum("a" in d for d in ds)
+        meta = {"a": a, "kind": PAID_KIND.get(a, "average"), "paidNote": PAID_NOTE.get(a, ""), "paidUrl": PAID_URL.get(a, ""), "postedNote": POSTED_NOTE.get(a, "")}
+        if statewide[a]:
+            meta["statewide"] = statewide[a]
+        dump(OUT / "d" / f"{a}.json", {**meta, "districts": ds})
+        summary.append({**s, "posted": np, "paid": na, "total": len(ds)})
+        index += [[d["n"], a, d["i"], d.get("t", ""), d.get("x"), d.get("y"), d.get("z", 0)] for d in ds]
+    dump(OUT / "states.json", summary)
+    for a, ds in D.items():
+        for d in ds.values():
+            if d.get("c"):
+                counties[d["c"], a] += d.get("z", 0) + 1
+    # Everything the place search can find, most schools first among equals.
+    dump(OUT / "index.json", {"districts": index, "counties": [[c, a, n] for (c, a), n in sorted(counties.items())]})
+    schools(places, D)
+    size = sum(p.stat().st_size for p in OUT.rglob("*.json"))
+    print("districts", len(index), "posted", sum(s["posted"] for s in summary), "paid", sum(s["paid"] for s in summary), "MB", round(size / 1e6, 1))
+    print("located", sum("x" in d for s in D.values() for d in s.values()))
+    print("not located by state", {k: (v, matched[k]) for k, v in missed.most_common()})
+
+
+def schools(places, D):
+    """Schools of the districts we have, for the School filter."""
+    files = sorted(p for p in (SRC / "nces").rglob("*") if re.search(r"geocode.*sch", p.name, re.I) and p.suffix.lower() in (".csv", ".txt"))
+    (OUT / "s").mkdir(exist_ok=True)
+    by = defaultdict(list)
+    have = {i for s in D.values() for i in s}
+    if files:
+        sep = "|" if "|" in files[-1].open(errors="replace").readline() else ","
+        with files[-1].open(encoding="utf-8-sig", errors="replace", newline="") as f:
+            for r in csv.DictReader(f, delimiter=sep):
+                r = {k.upper(): v for k, v in r.items() if k}
+                lea = r["LEAID"].zfill(7)
+                if lea in have:
+                    by[r["STATE"]].append([tidy(r["NAME"]), lea])
+    for a in STATE_NAMES:
+        (OUT / "s" / f"{a}.json").write_text(json.dumps(sorted(by[a]), separators=(",", ":"), ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

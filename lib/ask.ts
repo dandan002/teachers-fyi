@@ -1,0 +1,124 @@
+import { DEFAULTS } from "./pay";
+import type { FilterKey, Filters, PlaceIndex, SchoolRow } from "./types";
+
+/**
+ * Turns a sentence into filters by matching words. A language model will take
+ * over this job later; both only ever set filters, they never state pay.
+ */
+export type Answer = { filters: Filters; said: FilterKey[] };
+
+const NUMBERS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, fifteen: 15, twenty: 20, thirty: 30 };
+const REGIONS: [RegExp, string, string][] = [
+  [/\b(dfw|dallas[- –]fort worth|north texas)\b/i, "TX", "Dallas"],
+  [/\bbay area\b/i, "CA", "Oakland"],
+  [/\bphilly\b/i, "PA", "Philadelphia"],
+  [/\bpuget sound\b/i, "WA", "Seattle"],
+];
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const has = (q: string, words: string) => new RegExp(`(^|[^a-z0-9])${esc(words)}($|[^a-z0-9])`, "i").test(q);
+export const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const SUFFIX = /\s+(isd|cisd|usd|sd|csd|city sd|area sd|public schools|school district|schools|unified|city unified)$/;
+
+export function stepFor(years: number) {
+  return years < 3 ? 0 : years < 8 ? 1 : years < 15 ? 2 : years < 28 ? 3 : 4;
+}
+
+export async function ask(
+  q: string,
+  states: { n: string; a: string }[],
+  index: PlaceIndex,
+  schoolsOf: (state: string) => Promise<SchoolRow[]>,
+): Promise<Answer> {
+  const f: Filters = { ...DEFAULTS };
+  const said = new Set<FilterKey>();
+  const set = <K extends FilterKey>(k: K, v: Filters[K]) => { f[k] = v; said.add(k); };
+
+  // Role, degree, years, amount.
+  if (/special[ -]ed(ucation)?|\bsped\b/i.test(q)) set("role", "sped");
+  else if (/bilingual|dual[- ]language/i.test(q)) set("role", "biling");
+  else if (/counsell?ors?\b/i.test(q)) set("role", "counselor");
+  else if (/librarians?\b|media specialist/i.test(q)) set("role", "librarian");
+  else if (/\bnurses?\b/i.test(q)) set("role", "nurse");
+
+  if (/\bmaster'?s?\b|\bMA\b degree|\bM\.?Ed\b/i.test(q)) set("degree", "m");
+  else if (/\bbachelor'?s?\b/i.test(q)) set("degree", "b");
+
+  const y = q.match(new RegExp(`\\b(\\d{1,2}|${Object.keys(NUMBERS).join("|")})\\+?[- ]?(years?|yrs?)\\b`, "i"));
+  if (y) set("exp", stepFor(NUMBERS[y[1].toLowerCase()] ?? Number(y[1])));
+  else if (/first[- ]year|new teachers?|new (counselors?|librarians?|nurses?)|just starting|starting/i.test(q)) set("exp", 0);
+  else if (/a decade/i.test(q)) set("exp", 2);
+  else if (/veteran|top step|most experienced/i.test(q)) set("exp", 4);
+
+  const p = q.match(/(?:over|above|at least|more than|\bmin(?:imum)?)\s*\$?\s*(\d{2,3})\s*(k\b|,?000\b)/i) ?? q.match(/\$?\b(\d{2,3})(k|,000)\s*(?:\+|or more|and up)/i);
+  if (p) set("min", Number(p[1]) * 1000);
+
+  if (/actual(ly)?\b|really (make|earn|paid)|take home|get paid/i.test(q)) set("kind", "paid");
+  else if (/\bschedule|salary scale|pay scale/i.test(q)) set("kind", "posted");
+
+  // Place.
+  const national = /(every|all|any|across|which|what) (the )?(states?|country)\b|nationwide/i.test(q);
+  const named = [...states].sort((a, b) => b.n.length - a.n.length).find((s) => has(q, s.n))
+    ?? states.find((s) => new RegExp(`(,\\s*|\\bin )${s.a}\\b`).test(q));
+  if (national) set("loc", "us");
+  else {
+    const region = REGIONS.find(([r]) => r.test(q));
+    if (region) { set("loc", region[1]); set("near", region[2]); }
+    else await place(q, named, index, schoolsOf, set);
+    if (!said.has("loc") && named) set("loc", named.a);
+  }
+  if (f.loc === "us" && f.exp === 0 && said.has("exp")) { set("metric", "st"); }
+  return { filters: f, said: [...said] };
+}
+
+async function place(
+  q: string,
+  named: { n: string; a: string } | undefined,
+  index: PlaceIndex,
+  schoolsOf: (state: string) => Promise<SchoolRow[]>,
+  set: <K extends FilterKey>(k: K, v: Filters[K]) => void,
+) {
+  const text = ` ${flat(q)} `;
+  const rows = named ? index.districts.filter((r) => r[1] === named.a) : index.districts;
+
+  // "Plano ISD", "Fresno Unified": the whole district name is there.
+  const district = rows
+    .filter((r) => { const n = flat(r[0]); return SUFFIX.test(n) && text.includes(` ${n} `); })
+    .sort((a, b) => b[0].length - a[0].length || b[6] - a[6])[0];
+  if (district) { set("loc", district[1]); set("district", district[2]); return; }
+
+  // Cities with a district office. Without "near" or "in" the name must open a school's name.
+  const cities = new Map<string, { city: string; state: string; schools: number }>();
+  for (const [, state, , city, , , schools] of rows) {
+    const c = flat(city);
+    if (!c || !text.includes(` ${c} `)) continue;
+    const k = `${state}|${c}`;
+    const was = cities.get(k);
+    cities.set(k, { city, state, schools: (was?.schools ?? 0) + schools });
+  }
+  const best = [...cities.values()].sort((a, b) => b.city.length - a.city.length || b.schools - a.schools);
+  const placed = (c: string) => new RegExp(` (near|around|in|at|by|outside|from) (the )?${esc(flat(c))} `).test(text);
+
+  for (const c of best.slice(0, 3)) {
+    const at = text.indexOf(` ${flat(c.city)} `) + 1;
+    const words = text.slice(at).trim().split(" ");
+    const cityWords = flat(c.city).split(" ").length;
+    if (words.length <= cityWords) continue;
+    const schools = await schoolsOf(c.state);
+    for (let n = Math.min(words.length, cityWords + 4); n > cityWords; n--) {
+      const phrase = words.slice(0, n).join(" ");
+      const s = schools.filter(([name]) => (flat(name) + " ").startsWith(phrase + " "));
+      if (!s.length) continue;
+      const pick = s.find(([name]) => /high/i.test(name)) ?? s[0];
+      set("loc", c.state); set("school", pick[0]); set("district", pick[1]);
+      return;
+    }
+  }
+
+  const county = index.counties
+    .filter(([c, a]) => (!named || a === named.a) && text.includes(` ${flat(c)} `))
+    .sort((a, b) => b[0].length - a[0].length || b[2] - a[2])[0];
+  if (county) { set("loc", county[1]); set("county", county[0]); return; }
+
+  const city = best.find((c) => placed(c.city)) ?? (named && best[0]);
+  if (city && !(named && flat(city.city) === flat(named.n))) { set("loc", city.state); set("near", city.city); }
+}

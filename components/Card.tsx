@@ -1,0 +1,69 @@
+"use client";
+import { forwardRef } from "react";
+import { ALL_BANDS, BANDS, kay, postedFigure, RAMP, staffRole, usd, yearText, type View } from "@/lib/pay";
+import type { District, Filters, StateData, StateRow } from "@/lib/types";
+import { Close } from "./Icons";
+
+type Bar = { v: number | null; t: string; on: boolean };
+const Bars = ({ bars }: { bars: Bar[] }) => {
+  const top = Math.max(...bars.map((b) => b.v ?? 0), 1);
+  return (
+    <div className="bars">
+      {bars.map((b) => (
+        <div key={b.t}>
+          <span className="num">{b.v ? kay(b.v).slice(1) : "–"}</span>
+          <span style={{ height: b.v ? Math.round((b.v / top) * 52) : 0, background: b.on ? RAMP[4] : RAMP[1] }} />
+          <span>{b.t}</span>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+export const DistrictCard = forwardRef<HTMLDivElement, { d: District; f: Filters; view: View; state: StateData; onClose: () => void }>(
+  function DistrictCard({ d, f, view, state, onClose }, ref) {
+    const role = staffRole(f.role);
+    const posted = d.p?.[role], paid = d.a?.[role];
+    const who = role === "teacher" ? "Teachers" : { counselor: "Counselors", librarian: "Librarians", nurse: "Nurses" }[role];
+    const cells = paid && (paid[f.degree || "a"] ?? (paid.b || paid.m ? undefined : paid.a));
+    const all = paid?.a?.All;
+    let bars: Bar[] = [], year = "", also = "", note = "", href = "";
+    if (view.kind === "posted" && posted) {
+      const steps = f.degree === "m" && posted.m ? posted.m : posted.b;
+      bars = steps.map((v, i) => ({ v, t: ["New", "5 yr", "10 yr", "20 yr", "Top"][i], on: i === view.exp }));
+      year = `${yearText(posted.y)} ${steps === posted.m ? "master's" : "bachelor's"} schedule`;
+      href = posted.u;
+      if (all) also = `${who} here were paid ${usd(all[0])}${state.kind === "median" ? " at the median" : " on average"} in ${yearText(d.ay ?? "")}.`;
+    } else if (view.kind === "paid" && cells) {
+      bars = ALL_BANDS.filter((b) => cells[b]).map((b) => ({ v: cells[b]![0], t: b === "0" ? "New" : b.replace("-", "–"), on: b === BANDS[view.exp] }));
+      if (bars.length < 2) bars = [];
+      year = `${state.kind === "median" ? "Median" : "Average"} paid in ${yearText(d.ay ?? "")}`;
+      href = state.paidUrl;
+      const start = postedFigure(posted, 0, f.degree);
+      if (start) also = `Its ${yearText(posted!.y)} schedule starts at ${usd(start.pay)}.`;
+      if (!bars.length && cells.All) note = `${usd(cells.All[0])} across ${cells.All[1] == null ? "all years" : `${cells.All[1].toLocaleString("en-US")} staff`}.`;
+    } else note = `No ${view.kind === "posted" ? "schedule" : "paid figure"} here for this role yet.`;
+    return (
+      <div className="card" ref={ref}>
+        <button type="button" className="card-x" aria-label="Close" onClick={onClose}><Close /></button>
+        <div className="card-text">
+          <h2>{d.n}</h2>
+          <p className="mute">{[f.school && f.district === d.i ? f.school : d.c, year].filter(Boolean).join(" · ")}</p>
+          {(note || also) && <p>{[note, also].filter(Boolean).join(" ")}</p>}
+        </div>
+        {bars.length > 0 && <Bars bars={bars} />}
+        {href && <a className="btn-ink" href={href} target="_blank" rel="noreferrer">See the source</a>}
+      </div>
+    );
+  },
+);
+
+export function StateCard({ s, metric, onClose }: { s: StateRow; metric: "avg" | "st"; onClose: () => void }) {
+  return (
+    <div className="card">
+      <button type="button" className="card-x" aria-label="Close" onClick={onClose}><Close /></button>
+      <div className="card-text"><h2>{s.n}</h2><p className="mute">No district figures yet</p></div>
+      <Bars bars={[{ v: s.st, t: "Starting", on: metric === "st" }, { v: s.avg, t: "Average", on: metric === "avg" }]} />
+    </div>
+  );
+}

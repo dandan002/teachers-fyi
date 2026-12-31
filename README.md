@@ -1,0 +1,29 @@
+# teachers.fyi
+
+What school districts pay teachers, by role, degree and years taught, on a map.
+
+```
+npm install
+npm run dev        # http://localhost:3000
+npm test
+npm run build      # static site in out/
+```
+
+## How it fits together
+
+- `app/`, `components/`: the Explore page. Next.js, exported as static files. The maps are SVG drawn with d3.
+- `lib/pay.ts`: filters to figures. `lib/ask.ts`: a sentence to filters, by matching words. `lib/url.ts`: filters to a shareable link.
+- `public/data/`: what the page loads. `states.json` (state averages), `d/TX.json` (one file per state), `s/TX.json` (schools), `index.json` (place search).
+- `public/geo/`: county shapes per state, from `node scripts/build_geo.mjs`.
+- `scripts/build_data.py`: rebuilds `public/data/` from the collected pay files. Point `PAY_DATA` at them. They stay out of this repository, because some list individual staff.
+
+## Rules for the figures
+
+- **Posted** (what a schedule says) and **paid** (what staff were paid) are never ranked together.
+- Missing stays blank. **≈** marks a figure that rests on a guess, such as years read off step order.
+- Every district shows its source and school year.
+- No names or staff IDs, ever. Small groups are shown.
+
+## Sources
+
+State education agencies, district salary schedules, teacher unions in Connecticut and Missouri, NEA state averages, and NCES for locations. County and state shapes come from [us-atlas](https://github.com/topojson/us-atlas). Inter and Inter Tight are under the [Open Font License](app/fonts/OFL.txt).
