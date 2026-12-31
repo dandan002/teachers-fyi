@@ -221,6 +221,7 @@ main{margin:0;padding:12px 0 24px;border-radius:20px 20px 0 0;gap:12px}
 .help,.filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-left:16px;padding-right:16px}
 .help::-webkit-scrollbar,.filters::-webkit-scrollbar{display:none}
 .help{padding-top:2px;padding-bottom:2px}
+.unused{padding:0 16px}
 .eg{flex:none;min-height:36px}
 .filters{padding-top:12px;padding-bottom:2px}
 .filters>*{flex:none}

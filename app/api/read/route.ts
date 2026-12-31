@@ -13,7 +13,7 @@ const visits = new Map<string, { n: number; until: number }>();
 /** A first line of defence for one server. The firewall rule in the README covers the rest. */
 function tooMany(ip: string) {
   const now = Date.now();
-  if (visits.size > 5000) for (const [k, v] of visits) if (v.until < now) visits.delete(k);
+  for (const [k, v] of visits) if (v.until < now) visits.delete(k);
   const v = visits.get(ip);
   if (!v || v.until < now) { visits.set(ip, { n: 1, until: now + 60_000 }); return false; }
   return ++v.n > PER_MINUTE;
