@@ -1,0 +1,21 @@
+{
+ "PA": "https://www.pa.gov/agencies/education/data-and-reporting/school-staff/professional-and-support-personnel",
+ "WA": "https://ospi.k12.wa.us/safs-data-files",
+ "OK": "https://oklahoma.gov/education/services/school-personnel-records/school-personnel-salary-information.html",
+ "TX": "https://rptsvr1.tea.texas.gov/perfreport/tapr/tapr_dd_download.html?year=2026",
+ "IA": "https://educate.iowa.gov/iowa-public-school-and-aea-teacher-and-teacher-leader-information",
+ "ID": "https://www.sde.idaho.gov/finance-transparency/public-school-finance/",
+ "LA": "https://doe.louisiana.gov/data-and-reports/workforce-attributes",
+ "ND": "https://www.nd.gov/dpi/districtsschools/finance-operations/finance/teacher-compensation",
+ "MD": "https://msde.maryland.gov/data-accountability/data/staff-and-student-publications",
+ "VA": "https://rga.lis.virginia.gov/Published/2026/RD33",
+ "NJ": "https://nj.gov/education/guide/2026tges.shtml",
+ "OH": "https://education.ohio.gov/Topics/Finance-and-Funding/School-Payment-Reports/District-Profile-Reports/FY2025-District-Profile-Report",
+ "WI": "https://publicstaffreports.dpi.wi.gov/PubStaffReport/Public/PublicReport/TeacherSalaryReport",
+ "MA": "https://profiles.doe.mass.edu/statereport/teachersalaries.aspx",
+ "UT": "https://schools.utah.gov/datastatistics/reports",
+ "AZ": "https://www.azauditor.gov/arizona-school-district-spending-analysis-and-data-file-fiscal-year-2025",
+ "VT": "https://legislature.vermont.gov/",
+ "SD": "https://doe.sd.gov/ofm/documents/2025/SiouxFalls.pdf",
+ "CA": "https://www.cde.ca.gov/ds/fd/cs/"
+}

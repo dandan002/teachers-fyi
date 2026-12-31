@@ -1,0 +1,296 @@
+"use client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import stateRows from "@/public/data/states.json";
+import { ask, flat } from "@/lib/ask";
+import { loadCounties, loadDetail, loadIndex, loadSchools, loadState, type Counties } from "@/lib/load";
+import { BAND_YEARS, bandOf, BANDS, bandText, bandWords, DEFAULTS, DEGREES, detailCode, GRADES, isTeacher, paidKind, postedFigure, RAMP, ROLE_GROUPS, ROLES, staffRole, STEPS, stepText, stepWords, THIRDS, usd, view as build, yearRange, yearText } from "@/lib/pay";
+import type { Detail, FilterKey, Filters, Grades, PlaceIndex, Role, SchoolRow, StateData, StateRow } from "@/lib/types";
+import { fromQuery, toQuery } from "@/lib/url";
+import { DistrictCard, StateCard } from "./Card";
+import Finder, { type Choice } from "./Finder";
+import { Chevron, SearchIcon } from "./Icons";
+import Results, { type Row } from "./Results";
+import StateMap from "./StateMap";
+import UsMap from "./UsMap";
+
+const ALL = stateRows as StateRow[];
+const CODES = ALL.map((s) => s.a);
+const nameOf = (a: string) => ALL.find((s) => s.a === a)?.n ?? a;
+const EXAMPLES = ["Special ed near Dallas, ten years in", "Which states pay new teachers best?", "What does Plano East pay with a master's?"];
+const AMOUNTS = [45, 50, 55, 60, 65, 70, 75, 80, 90, 100].map((n) => n * 1000);
+const NEA = "https://www.nea.org/resource-library/educator-pay-and-student-spending-how-does-your-state-rank";
+const NOWHERE = { near: "", county: "", district: "", school: "" };
+
+export default function Explore() {
+  const [f, setF] = useState<Filters>(DEFAULTS);
+  const [q, setQ] = useState("");
+  const [said, setSaid] = useState<FilterKey[]>([]);
+  const [selected, setSelected] = useState("");
+  const [status, setStatus] = useState<"" | "busy" | "miss" | "failed">("");
+  const [data, setData] = useState<{ s: StateData; c: Counties } | null>(null);
+  const [detail, setDetail] = useState<{ key: string; rows: Detail } | null>(null);
+  const [broken, setBroken] = useState(false);
+  const [index, setIndex] = useState<PlaceIndex | null>(null);
+  const [schools, setSchools] = useState<{ a: string; rows: SchoolRow[] } | null>(null);
+  const [cardHeight, setCardHeight] = useState(0);
+  const run = useRef(0);
+
+  // ---- address bar ----
+  useEffect(() => {
+    const read = () => {
+      const r = fromQuery(location.search, CODES);
+      setF(r.f); setQ(r.q); setSelected(r.f.district); setSaid([]);
+    };
+    read();
+    addEventListener("popstate", read);
+    return () => removeEventListener("popstate", read);
+  }, []);
+  const go = useCallback((next: Filters, text: string) => {
+    const url = location.pathname + toQuery(next, text);
+    const moved = fromQuery(location.search, CODES).f.loc !== next.loc;
+    try { history[moved ? "pushState" : "replaceState"](null, "", url); } catch { /* some embeds lock the address bar */ }
+    setF(next);
+  }, []);
+  /** A filter changed by hand: the sentence no longer describes it. */
+  const change = useCallback((patch: Partial<Filters>) => {
+    go({ ...f, ...patch }, "");
+    setSaid((s) => s.filter((k) => !(k in patch)));
+    setStatus("");
+  }, [f, go]);
+
+  // ---- data ----
+  const loadPlace = useCallback((a: string) => {
+    let live = true;
+    setBroken(false);
+    Promise.all([loadState(a), loadCounties(a)]).then(([s, c]) => live && setData({ s, c }), () => live && setBroken(true));
+    return () => { live = false; };
+  }, []);
+  useEffect(() => (f.loc === "us" ? undefined : loadPlace(f.loc)), [f.loc, loadPlace]);
+  const wantIndex = useCallback(() => { loadIndex().then(setIndex, () => {}); }, []);
+  const wantSchools = useCallback(() => { if (f.loc !== "us") loadSchools(f.loc).then((rows) => setSchools({ a: f.loc, rows }), () => {}); }, [f.loc]);
+
+  const search = async (text: string) => {
+    const mine = ++run.current;
+    setQ(text); setStatus("busy");
+    try {
+      const a = await ask(text, ALL, await loadIndex(), loadSchools);
+      if (mine !== run.current) return;
+      if (!a.said.length) { setSaid([]); setStatus("miss"); return; }
+      go(a.filters, text); setSaid(a.said); setSelected(a.filters.district); setStatus("");
+    } catch { if (mine === run.current) setStatus("failed"); }
+  };
+
+  // ---- places ----
+  const pickPlace = useCallback((key: string) => {
+    const [kind, a = "us", rest = ""] = key.split("|");
+    const to: Partial<Filters> = { ...NOWHERE, loc: a };
+    if (kind === "near") to.near = rest;
+    if (kind === "county") to.county = rest;
+    if (kind === "district") to.district = rest;
+    change(to); setSelected(kind === "district" ? rest : "");
+  }, [change]);
+  const findPlace = useCallback((text: string): Choice[] => {
+    const t = flat(text);
+    const states = ALL.filter((s) => !t || flat(s.n).startsWith(t) || s.a.toLowerCase() === t).map((s) => ({ key: `state|${s.a}`, label: s.n }));
+    if (!t) return [{ key: "state|us", label: "All states" }, ...states];
+    if (!index) return states;
+    const cities = new Map<string, { a: string; city: string; z: number }>();
+    for (const [, a, , city, , , z] of index.districts) {
+      if (!flat(city).startsWith(t)) continue;
+      const k = a + flat(city);
+      cities.set(k, { a, city, z: (cities.get(k)?.z ?? 0) + z });
+    }
+    const near = [...cities.values()].sort((x, y) => y.z - x.z).slice(0, 8).map((c) => ({ key: `near|${c.a}|${c.city}`, label: `Near ${c.city}, ${c.a}` }));
+    const counties = index.counties.filter(([c]) => flat(c).startsWith(t)).sort((x, y) => y[2] - x[2]).slice(0, 6).map(([c, a]) => ({ key: `county|${a}|${c}`, label: `${c}, ${a}` }));
+    const districts = index.districts.filter((r) => (" " + flat(r[0])).includes(" " + t))
+      .sort((x, y) => Number(flat(y[0]).startsWith(t)) - Number(flat(x[0]).startsWith(t)) || y[6] - x[6]).slice(0, 25)
+      .map((r) => ({ key: `district|${r[1]}|${r[2]}`, label: r[0], sub: [r[3], r[1]].filter(Boolean).join(", ") }));
+    return [...states, ...near, ...counties, ...districts];
+  }, [index]);
+
+  const state = data && data.s.a === f.loc ? data.s : null;
+  const findSchool = useCallback((text: string): Choice[] => {
+    const rows = schools?.a === f.loc ? schools.rows : [];
+    const t = flat(text), names = new Map(state?.districts.map((d) => [d.i, d.n]));
+    const hits = rows.map((r, i) => [r, i] as const).filter(([r]) => (!f.district || f.school || r[1] === f.district) && (" " + flat(r[0])).includes(" " + t));
+    return [...(f.school && !t ? [{ key: "", label: "Any school" }] : []), ...hits.slice(0, 60).map(([r, i]) => ({ key: String(i), label: r[0], sub: names.get(r[1]) }))];
+  }, [schools, state, f.loc, f.district, f.school]);
+  const pickSchool = (key: string) => {
+    const row = key ? schools?.rows[Number(key)] : undefined;
+    change(row ? { ...NOWHERE, school: row[0], district: row[1] } : { school: "", district: "" });
+    setSelected(row?.[1] ?? "");
+  };
+
+  // ---- what to show ----
+  const us = f.loc === "us";
+  const code = detailCode(f);
+  const need = state && code && state.detail?.[code] ? `${state.a}-${code}` : "";
+  const loadMore = useCallback(() => {
+    if (!need) return;
+    let live = true;
+    setBroken(false);
+    const [a, c] = need.split("-");
+    loadDetail(a, c).then((rows) => live && setDetail({ key: need, rows }), () => live && setBroken(true));
+    return () => { live = false; };
+  }, [need]);
+  useEffect(loadMore, [loadMore]);
+  const extra = need && detail?.key === need ? detail.rows : null;
+  const v = useMemo(() => (state && (!need || extra) ? build(state, f, extra) : null), [state, f, need, extra]);
+  const teacherOnly = isTeacher(f.role);
+  const rows = useMemo<Row[]>(() => {
+    if (us) {
+      if (!teacherOnly) return [];
+      return ALL.filter((s) => s[f.metric] >= f.min).sort((a, b) => b[f.metric] - a[f.metric])
+        .map((s) => ({ id: s.a, name: s.n, sub: s.total ? `${s.total.toLocaleString("en-US")} ${s.total === 1 ? "district" : "districts"}` : "", pay: s[f.metric], guess: false, lo: s.st, hi: s.avg }));
+    }
+    if (!v) return [];
+    const mixed = new Set(v.hits.map((h) => h.f.year)).size > 1;
+    return v.hits.map(({ d, f: g }) => ({
+      id: d.i, name: d.n, pay: g.pay, guess: g.guess, lo: g.lo, hi: g.hi,
+      sub: [d.c, g.staff != null && `${g.staff.toLocaleString("en-US")} staff`, mixed && yearText(g.year)].filter(Boolean).join(" · "),
+    }));
+  }, [us, teacherOnly, f.metric, f.min, v]);
+
+  const pickState = useCallback((a: string) => {
+    if (ALL.find((s) => s.a === a)?.total || a === "NC") pickPlace(`state|${a}`); else setSelected((s) => (s === a ? "" : a));
+  }, [pickPlace]);
+  const pickRow = us ? pickState : setSelected;
+  const chosen = state?.districts.find((d) => d.i === selected);
+  const chosenState = us ? ALL.find((s) => s.a === selected) : undefined;
+  const cardRef = useCallback((el: HTMLDivElement | null) => setCardHeight(el ? el.offsetHeight + 24 : 0), []);
+
+  const ring = (...keys: FilterKey[]) => (keys.some((k) => said.includes(k)) ? " ringed" : "");
+  const place = us ? "All states" : f.district && !f.school ? (state?.districts.find((d) => d.i === f.district)?.n ?? nameOf(f.loc)) : f.near ? `Near ${f.near}, ${f.loc}` : f.county ? `${f.county}, ${f.loc}` : nameOf(f.loc);
+  const wide = v?.kind === "paid" ? (state?.districts.some((d) => v.hits.length > 0 && paidKind(state, f, extra) === "median" && (d.a?.teacher?.a?.All?.length ?? 0) > 2) ? "Middle half of staff" : v.offers.bands.some(Boolean) ? "Lowest to highest band" : "") : rows.some((r) => r.hi != null) ? "Start to top" : "";
+  const amounts = f.min && !AMOUNTS.includes(f.min) ? [...AMOUNTS, f.min].sort((a, b) => a - b) : AMOUNTS;
+  const onSchedule = staffRole(f.role);
+  const sw = v?.kind === "posted" && onSchedule ? state?.statewide?.[onSchedule] : undefined;
+  const swPay = sw && v ? postedFigure(sw, v.exp, f.degree) : null;
+
+  const count = us
+    ? `${rows.filter((r) => r.id !== "DC").length} ${rows.length === 1 ? "state" : "states"}${rows.some((r) => r.id === "DC") ? " and DC" : ""}`
+    : v ? `${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "district" : "districts"}` : "";
+  const legend = us
+    ? (f.metric === "avg" ? ["Under $60k", "$60k", "$66k", "$74k", "$86k+"] : ["Under $43k", "$43k", "$46k", "$49k", "$54k+"]).map((t, i) => ({ c: RAMP[i], t }))
+    : [{ c: THIRDS[2], t: "Top third" }, { c: THIRDS[1], t: "Middle" }, { c: THIRDS[0], t: "Lower" }];
+
+  let empty = "";
+  if (us && !teacherOnly) empty = `State averages cover teachers only. Pick a state to see ${ROLES[f.role].toLowerCase()} pay.`;
+  else if (!rows.length && (us || v)) {
+    if (us) empty = "No state averages that much. Lower the amount.";
+    else if (!v!.offers.posted && !v!.offers.paid) empty = `We don't have ${ROLES[f.role].toLowerCase()} pay for ${nameOf(f.loc)} yet.`;
+    else if (f.min) empty = "Nothing here pays that much. Lower the amount or add years.";
+    else if (!swPay) empty = "No figure here for these filters yet. Try fewer of them.";
+  }
+
+  return (
+    <div className="app">
+      <header><a href="/" className="mark">teachers.fyi</a></header>
+      <main>
+        <h1 className="hidden">Explore teacher pay</h1>
+        <form className="ask" role="search" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); if (q.trim()) search(q.trim()); }}>
+          <SearchIcon />
+          <input aria-label="Ask about teacher pay" value={q} onChange={(e) => setQ(e.target.value)} onFocus={wantIndex} placeholder={EXAMPLES[0]} enterKeyHint="search" maxLength={300} />
+          <button type="submit" className="btn-ink">Search</button>
+        </form>
+        {(status || (!said.length && us)) && (
+          <div className="help" aria-live="polite">
+            {status === "busy" && <span>Searching</span>}
+            {status === "miss" && <span>No filter matches that.</span>}
+            {status === "failed" && <span>Search didn&rsquo;t load. Try again.</span>}
+            {status !== "busy" && EXAMPLES.map((t) => <button key={t} type="button" className="eg" onClick={() => search(t)}>{t}</button>)}
+          </div>
+        )}
+        <div className="filters">
+          <Finder label="Place" value={place} ringed={said.includes("loc")} placeholder="State, city, county or district" find={findPlace} onOpen={wantIndex} onPick={pickPlace} />
+          <Pick label="Role" ring={ring("role")} value={f.role} onChange={(x) => change({ role: x as Role, ...(isTeacher(x as Role) ? {} : { grades: "" }) })} groups={ROLE_GROUPS.map(([t, r]) => [t, Object.entries(r)])} />
+          <Pick label="Grades" ring={ring("grades")} disabled={!teacherOnly} value={f.grades} onChange={(x) => change({ grades: x as Grades })} options={[["", "Any"], ...Object.entries(GRADES)]} />
+          <Finder label="School" value={f.school || "Any"} ringed={said.includes("school")} disabled={us} placeholder="School name" find={findSchool} onOpen={wantSchools} onPick={pickSchool} />
+          <Pick label="Education" ring={ring("degree")} value={f.degree} onChange={(x) => change({ degree: x as Filters["degree"] })} options={[["", "Any"], ...Object.entries(DEGREES)]} />
+          <Pick label="Pays at least" ring={ring("min")} value={String(f.min)} onChange={(x) => change({ min: Number(x) })} options={[["0", "Any"], ...amounts.map((n) => [String(n), usd(n)] as [string, string])]} />
+          <span className="gap" />
+          {us ? (
+            <div className={"seg" + ring("metric")} role="group" aria-label="Which pay">
+              <button type="button" aria-pressed={f.metric === "avg"} onClick={() => change({ metric: "avg" })}>Average pay</button>
+              <button type="button" aria-pressed={f.metric === "st"} onClick={() => change({ metric: "st" })}>Starting pay</button>
+            </div>
+          ) : (
+            <div className="years">
+              <span>Years taught</span>
+              <div className={"seg" + ring("exp")} role="group" aria-label="Years taught">
+                {v?.kind === "paid" ? (
+                  <>
+                    <button type="button" aria-pressed={v.exp < 0} onClick={() => change({ exp: -1 })}>All</button>
+                    {BANDS.map((b, i) => <button key={b} type="button" aria-pressed={v.exp >= 0 && bandOf(v.exp) === b} disabled={!v.offers.bands[i]} onClick={() => change({ exp: BAND_YEARS[i] })}>{bandText(b)}</button>)}
+                  </>
+                ) : STEPS.map((y, i) => <button key={y} type="button" aria-pressed={y === (v?.exp ?? f.exp)} disabled={!!v && !v.offers.steps[i]} onClick={() => change({ exp: y })}>{stepText(y)}</button>)}
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="split">
+          <section aria-label="Map" className="map">
+            {us ? <UsMap states={ALL} metric={f.metric} min={teacherOnly ? f.min : 0} onPick={pickState} />
+              : state && v ? <StateMap key={f.loc} name={nameOf(f.loc)} counties={data!.c} districts={state.districts} view={v} focus={[f.near, f.county, f.district].join("|")} selected={selected} cardHeight={cardHeight} onPick={setSelected} />
+                : broken ? <p className="wait">{nameOf(f.loc)} didn&rsquo;t load. <button type="button" className="link" onClick={() => { loadPlace(f.loc); loadMore(); }}>Try again</button></p> : <p className="wait">Loading {nameOf(f.loc)}</p>}
+            {!us && <button type="button" className="btn-line back" onClick={() => pickPlace("state|us")}>All states</button>}
+            <div className="legend">{legend.map((g) => <span key={g.t}><i style={{ background: g.c }} />{g.t}</span>)}</div>
+            {chosen && v && state && <DistrictCard ref={cardRef} d={chosen} f={f} detail={extra} view={v} state={state} onClose={() => setSelected("")} />}
+            {chosenState && <StateCard s={chosenState} metric={f.metric} onClose={() => setSelected("")} />}
+          </section>
+          <section aria-label="Results" className="results">
+            <div className="results-head">
+              <div><h2 aria-live="polite">{count}</h2><span className="mute">{us ? "2024–25" : v && yearRange(v.hits.map((h) => h.f.year))}</span></div>
+              {v && (
+                <div className={"seg" + ring("kind")} role="group" aria-label="Posted or paid">
+                  <button type="button" aria-pressed={v.kind === "posted"} disabled={!v.offers.posted} onClick={() => change({ kind: "posted" })}>Posted</button>
+                  <button type="button" aria-pressed={v.kind === "paid"} disabled={!v.offers.paid} onClick={() => change({ kind: "paid" })}>Paid</button>
+                </div>
+              )}
+            </div>
+            {sw && swPay && v && (
+              <a className="statewide" href={sw.u} target="_blank" rel="noreferrer"><span>{sw.n}<small>{yearText(sw.y)}, {stepWords(v.exp).toLowerCase()}</small></span><b className="num">{swPay.guess ? "≈ " : ""}{usd(swPay.pay)}</b></a>
+            )}
+            {empty ? <p className="empty">{empty}</p> : rows.length > 0 && (
+              <Results rows={rows} selected={selected} onPick={pickRow}
+                columns={us ? ["State", f.metric === "avg" ? "Average" : "Starting", "Starting to average"] : ["District", v!.kind === "posted" ? stepWords(v!.exp) : bandWords(bandOf(v!.exp)), wide]} />
+            )}
+            <Foot f={f} state={state} v={v} us={us} detail={extra} />
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function Pick({ label, value, options = [], groups, disabled, ring, onChange }: { label: string; value: string; options?: [string, string][]; groups?: [string, [string, string][]][]; disabled?: boolean; ring: string; onChange: (v: string) => void }) {
+  const list = (o: [string, string][]) => o.map(([k, t]) => <option key={k} value={k}>{t}</option>);
+  return (
+    <label className={"pick" + ring + (disabled ? " off" : "")}>{label} <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+      {groups ? groups.map(([t, o]) => <optgroup key={t} label={t}>{list(o)}</optgroup>) : list(options)}
+    </select><Chevron /></label>
+  );
+}
+
+function Foot({ f, state, v, us, detail }: { detail: Detail | null; f: Filters; state: StateData | null; v: ReturnType<typeof build> | null; us: boolean }) {
+  if (us) return <p className="foot">NEA figures for all teachers. Role, degree and years apply once you pick a state. <a href={NEA} target="_blank" rel="noreferrer">Source</a></p>;
+  if (!state || !v) return null;
+  const guess = v.hits.some((h) => h.f.guess);
+  const out: string[] = [];
+  if (v.kind === "posted") {
+    out.push("What the schedule says, before stipends.");
+    if (detailCode(f)) out.push(f.role === "sped" || f.role === "biling" ? "These teachers are on the teacher schedule, and many districts add a stipend." : "Every subject and grade is on the same teacher schedule.");
+    if (guess) out.push(f.degree && f.degree !== "b" ? "≈ means the schedule has no lane for this education, so it shows the closest one below, or years counted from step order." : "≈ means years counted from step order, or the closest lane to a bachelor's.");
+    if (v.offers.posted && !v.offers.steps[STEPS.indexOf(10)] && !state.postedNote) out.push("Its source lists only some years, so the rest are off.");
+    if (state.postedNote) out.push(state.postedNote);
+  } else {
+    out.push(`${paidKind(state, f, detail) === "median" ? "Median" : "Average"} of what staff were paid.`);
+    const all = !!detailCode(f) && !detail;
+    if (all) out.push(`≈ covers all teachers, because this state doesn't split pay by ${f.role === "teacher" ? "grades" : f.grades ? "subject or grades" : "subject"}.`);
+    if (guess && !all) out.push(v.offers.degrees ? "≈ leaves out extra credits, which paid figures don't split." : "≈ covers all education levels, because this state doesn't split them.");
+    if (!v.offers.bands.some(Boolean)) out.push(detail && f.grades && f.role !== "teacher" ? "Subject and grades together aren't split by years or education." : "This state doesn't split these figures by years taught.");
+    if (state.paidNote) out.push(state.paidNote);
+  }
+  if (f.school) out.push("Schools pay on their district's schedule.");
+  return <p className="foot">{out.join(" ")} {v.kind === "paid" ? <a href={state.paidUrl} target="_blank" rel="noreferrer">Source</a> : "Open a district for its source."}</p>;
+}
