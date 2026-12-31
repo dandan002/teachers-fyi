@@ -30,6 +30,8 @@ A language model turns a question into filters (`lib/reading.ts`), our own lists
 
 `npm run score` runs the 200 questions in `tests/questions.json` through word matching and, with a key set, through every model. To pass, a model gets 190 right and answers 95% within a second.
 
+`sh scripts/try-search.sh` builds the site and sends a few questions to the real search route. `SET=fresh npm run score` asks the 60 questions in `tests/questions-fresh.json`, which were written before the prompt was tuned.
+
 Before launch, set a gateway budget for the project and add a firewall rule in Vercel that limits `/api/read` for each IP address. The limit in the code only counts visits to one server.
 
 `STATIC=1 npm run build` builds plain files in `out/` with no server and no model.
