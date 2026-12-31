@@ -13,7 +13,6 @@ const visits = new Map<string, { n: number; until: number }>();
 /** A first line of defence for one server. The firewall rule in the README covers the rest. */
 function tooMany(ip: string) {
   const now = Date.now();
-  for (const [k, v] of visits) if (v.until < now) visits.delete(k);
   const v = visits.get(ip);
   if (!v || v.until < now) { visits.set(ip, { n: 1, until: now + 60_000 }); return false; }
   return ++v.n > PER_MINUTE;
@@ -21,6 +20,8 @@ function tooMany(ip: string) {
 const none = (status: number) => new Response(null, { status });
 
 export async function POST(req: Request) {
+  const now = Date.now();                    // addresses older than a minute go first, whatever happens next
+  for (const [k, v] of visits) if (v.until < now) visits.delete(k);
   // On Vercel the project signs in with its own short-lived token, so no key has to be stored.
   const key = process.env.AI_GATEWAY_API_KEY || (process.env.AI_ON === "1" ? req.headers.get("x-vercel-oidc-token") : null);
   if (!key) return none(501);
