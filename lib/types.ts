@@ -13,9 +13,10 @@ export type Posted = {
 };
 /** One paid figure: [pay, staff counted, 25th percentile, 75th percentile]. */
 export type PaidCell = [number, number | null, number?, number?];
-export type Band = "All" | "0" | "1-5" | "6-10" | "11-20" | "21-30" | "31+";
+/** Years taught, as the state groups them: "0", "6-10" or "31+". early and late are Delaware's, which gives no years. */
+export type Band = "All" | "early" | "late" | `${number}` | `${number}-${number}` | `${number}+`;
 export type Degree = "b" | "b30" | "m" | "m30" | "s" | "d";
-export type PaidDegree = "a" | "b" | "m" | "m30" | "s" | "d";
+export type PaidDegree = "a" | "b" | "b30" | "m" | "m30" | "s" | "d";
 export type PaidRole = Partial<Record<PaidDegree, Partial<Record<Band, PaidCell>>>>;
 export type StaffRole = "teacher" | "counselor" | "librarian" | "nurse";
 
@@ -30,6 +31,8 @@ export type District = {
   p?: Partial<Record<StaffRole, Posted>>;
   a?: Partial<Record<StaffRole, PaidRole>>;
   ay?: string;
+  au?: string; // source of the paid figures, when it isn't the state's
+  an?: string; // and what they cover
 };
 export type StateData = {
   a: string;
@@ -37,7 +40,7 @@ export type StateData = {
   paidNote: string;
   paidUrl: string;
   postedNote: string;
-  bandText?: Partial<Record<Band, string>>; // where the state cuts its bands elsewhere
+  bands?: Band[]; // where the state groups years its own way
   statewide?: Partial<Record<StaffRole, Posted & { n: string }>>;
   /** Lists in r/{state}-{code}.json, and whether each holds medians or averages. */
   detail?: Partial<Record<Role, "median" | "average">>;
@@ -60,7 +63,7 @@ export type IndexRow = [string, string, string, string, number | null, number | 
 export type SchoolRow = [string, string]; // name, district id
 
 export type Subject = "elemclass" | "sped" | "biling" | "math" | "science" | "english" | "social" | "languages" | "arts" | "pe" | "cte";
-export type Role = StaffRole | Subject | "principal" | "asstprincipal" | "psychologist" | "speech" | "socialworker" | "ot" | "pt" | "coach" | "reading" | "support" | "admin";
+export type Role = StaffRole | Subject | "principal" | "asstprincipal" | "psychologist" | "speech" | "socialworker" | "ot" | "pt" | "coach" | "reading" | "support" | "admin" | "prinap";
 export type Grades = "" | "prek" | "elem" | "middle" | "high" | "secondary";
 export type Filters = {
   loc: string; // "us" or a state code

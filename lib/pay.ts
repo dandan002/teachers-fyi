@@ -14,7 +14,7 @@ export const ROLE_GROUPS: [string, Partial<Record<Role, string>>][] = [
     counselor: "Counselor", librarian: "Librarian", nurse: "Nurse", psychologist: "Psychologist", speech: "Speech pathologist",
     socialworker: "Social worker", ot: "Occupational therapist", pt: "Physical therapist", coach: "Instructional coach", reading: "Reading specialist", support: "Student support staff",
   }],
-  ["Leaders", { principal: "Principal", asstprincipal: "Assistant principal", admin: "Administrator" }],
+  ["Leaders", { principal: "Principal", asstprincipal: "Assistant principal", admin: "Administrator", prinap: "Principal or assistant principal" }],
 ];
 export const ROLES = Object.assign({}, ...ROLE_GROUPS.map(([, r]) => r)) as Record<Role, string>;
 export const GRADES: Record<Exclude<Grades, "">, string> = {
@@ -41,12 +41,15 @@ export const TOP = 99;
 export const STEPS = [0, 3, 5, 8, 10, 15, 20, 25, 30, TOP];
 export const stepText = (y: number) => (y === 0 ? "New" : y === TOP ? "Top" : String(y));
 export const stepWords = (y: number) => (y === 0 ? "Starting" : y === TOP ? "Top step" : `${y} years`);
-/** The bands states report paid figures in, and a year inside each. */
+/** The bands most states report paid figures in. */
 export const BANDS: Band[] = ["0", "1-5", "6-10", "11-20", "21-30", "31+"];
-export const BAND_YEARS = [0, 3, 10, 15, 25, TOP];
-export const bandOf = (y: number): Band => (y < 0 ? "All" : BANDS[y === 0 ? 0 : y <= 5 ? 1 : y <= 10 ? 2 : y <= 20 ? 3 : y <= 30 ? 4 : 5]);
-export const bandText = (b: Band, s?: StateData | null) => s?.bandText?.[b] ?? (b === "0" ? "New" : b.replace("-", "–"));
-export const bandWords = (b: Band, s?: StateData | null) => (b === "All" ? "All years" : b === "0" ? "New" : `${bandText(b, s)} years`);
+export const bandsOf = (s?: StateData | null) => s?.bands ?? BANDS;
+const lastYear = (b: Band) => (b.endsWith("+") ? Infinity : Number(b.split("-").pop()));
+export const bandOf = (y: number, bands = BANDS): Band => (y < 0 ? "All" : bands.find((b) => y <= lastYear(b)) ?? bands[bands.length - 1]);
+/** A year inside the band, for the button that picks it. */
+export const yearIn = (b: Band) => ({ "1-5": 3, "11-20": 15, "21-30": 25, "21+": 25 } as Partial<Record<Band, number>>)[b] ?? Math.min(lastYear(b), TOP);
+export const bandText = (b: Band) => (b === "0" ? "New" : b.replace("-", "–"));
+export const bandWords = (b: Band) => (b === "All" ? "All years" : b === "0" ? "New" : b === "early" ? "Early career" : b === "late" ? "Experienced" : `${bandText(b)} years`);
 
 /** The level asked for, or the closest one below it that has figures. */
 function ladder<T>(want: Degree, get: (d: Degree) => T | undefined): { found: T; exact: boolean; degree: Degree } | null {
@@ -106,24 +109,24 @@ export function postedFigure(p: Posted | undefined, exp: number, degree: Filters
 export function paidCells(r: PaidRole, degree: Filters["degree"]) {
   if (!degree) return r.a && { cells: r.a, exact: true };
   if (!hasDegrees(r)) return r.a && { cells: r.a, exact: false };
-  const same: Partial<Record<Degree, PaidDegree>> = { b30: "b", ...(r.m30 ? {} : { m30: "m" }) };
+  const same: Partial<Record<Degree, PaidDegree>> = { ...(r.b30 ? {} : { b30: "b" }), ...(r.m30 ? {} : { m30: "m" }) };
   const cells = r[same[degree] ?? (degree as PaidDegree)];
   return cells && { cells, exact: !same[degree] };
 }
-export function paidFigure(d: District, f: Filters, exp: number, detail: Detail | null = null): Figure | null {
+export function paidFigure(d: District, f: Filters, exp: number, detail: Detail | null = null, bands = BANDS): Figure | null {
   const paid = paidOf(d, f, detail);
   const got = paid && paidCells(paid.r, f.degree);
-  const cell: PaidCell | undefined = got?.cells[bandOf(exp)];
+  const cell: PaidCell | undefined = got?.cells[bandOf(exp, bands)];
   if (!got || !cell) return null;
   let [lo, hi]: (number | null)[] = [cell[2] ?? null, cell[3] ?? null];
   // Averages have no spread of their own, so their bar runs across the bands instead.
-  if (lo == null && !BANDS.some((b) => got.cells[b]?.[2] != null) && got.cells.All?.[2] == null) {
-    const all = BANDS.flatMap((b) => got.cells[b]?.[0] ?? []);
+  if (lo == null && !bands.some((b) => got.cells[b]?.[2] != null) && got.cells.All?.[2] == null) {
+    const all = bands.flatMap((b) => got.cells[b]?.[0] ?? []);
     if (all.length > 1) [lo, hi] = [Math.min(...all), Math.max(...all)];
   }
   return { pay: cell[0], guess: !got.exact || !paid!.exact, lo, hi, year: d.ay ?? "", staff: cell[1] };
 }
-const hasDegrees = (r: PaidRole) => !!(r.b || r.m || r.m30 || r.s || r.d);
+export const hasDegrees = (r?: PaidRole) => !!r && !!(r.b || r.b30 || r.m || r.m30 || r.s || r.d);
 
 /** What one state can answer for a role, so the filters only offer what exists. */
 export type Offers = {
@@ -131,12 +134,14 @@ export type Offers = {
   paid: number; // districts with paid figures
   steps: boolean[]; // which years-taught buttons a posted list can fill
   bands: boolean[]; // the same for paid figures
+  all: boolean; // paid figures for every year together
   degrees: boolean;
 };
 export function offers(s: StateData, f: Filters, detail: Detail | null = null): Offers {
   const r = staffRole(f.role);
   let posted = 0, paid = 0, degrees = false;
-  const steps = STEPS.map(() => 0), bands = BANDS.map(() => 0);
+  const steps = STEPS.map(() => 0), named = bandsOf(s), bands = named.map(() => 0);
+  let all = 0;
   const schedules = r ? s.districts.flatMap((d) => d.p?.[r] ?? []) : [];
   if (r && !schedules.length && s.statewide?.[r]) schedules.push(s.statewide[r]);
   for (const p of schedules) {
@@ -148,11 +153,12 @@ export function offers(s: StateData, f: Filters, detail: Detail | null = null): 
     if (!a) continue;
     paid++;
     const cells = paidCells(a, f.degree)?.cells; // some states split by years or by education, never both
-    BANDS.forEach((b, i) => { if (cells?.[b]) bands[i]++; });
+    named.forEach((b, i) => { if (cells?.[b]) bands[i]++; });
+    if (cells?.All) all++;
     degrees ||= hasDegrees(a);
   }
   // A step only a handful of districts report would hide everyone else.
-  return { posted, paid, degrees, steps: steps.map((n) => n * 10 > posted), bands: bands.map((n) => n > 0) };
+  return { posted, paid, degrees, steps: steps.map((n) => n * 10 > posted), bands: bands.map((n) => n > 0), all: all * 10 > paid };
 }
 
 /** The chosen years if this list has them, else the closest it does have. */
@@ -212,9 +218,9 @@ export function thirdOf(sorted: number[]): (pay: number) => 0 | 1 | 2 {
 export function view(s: StateData, f: Filters, detail: Detail | null = null): View {
   const o = offers(s, f, detail);
   const kind = pickKind(f, o, !!detail);
-  const role = staffRole(f.role);
+  const role = staffRole(f.role), bands = bandsOf(s), years = f.exp < 0 ? DEFAULTS.exp : f.exp;
   const exp = kind === "posted" ? nearest(f.exp, STEPS, o.steps)
-    : f.exp < 0 ? -1 : o.bands[BANDS.indexOf(bandOf(f.exp))] ? f.exp : nearest(f.exp, BAND_YEARS, o.bands);
+    : f.exp < 0 && o.all ? -1 : o.bands[bands.indexOf(bandOf(years, bands))] ? years : nearest(years, bands.map(yearIn), o.bands);
   let place = s.districts;
   if (f.district) place = place.filter((d) => d.i === f.district);
   else if (f.near) {
@@ -222,7 +228,7 @@ export function view(s: StateData, f: Filters, detail: Detail | null = null): Vi
     if (c) place = place.filter((d) => d.x != null && d.y != null && miles(c[0], c[1], d.x, d.y) <= NEAR_MILES);
   } else if (f.county) place = place.filter((d) => d.c === f.county);
   const found = place.flatMap((d) => {
-    const fig = kind === "posted" ? postedFigure(role ? d.p?.[role] : undefined, exp, f.degree) : paidFigure(d, f, exp, detail);
+    const fig = kind === "posted" ? postedFigure(role ? d.p?.[role] : undefined, exp, f.degree) : paidFigure(d, f, exp, detail, bands);
     return fig && fig.pay >= f.min ? [{ d, f: fig }] : [];
   });
   found.sort((a, b) => b.f.pay - a.f.pay || a.d.n.localeCompare(b.d.n));

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { DEFAULTS, GRADES, ROLES, nearest, thirdOf, paidFigure, postedFigure, view, yearRange } from "@/lib/pay";
+import { bandOf, bandsOf, yearIn, DEFAULTS, GRADES, ROLES, nearest, thirdOf, paidFigure, postedFigure, view, yearRange } from "@/lib/pay";
 import { fromQuery, toQuery } from "@/lib/url";
 import { laneOf, payAt, rowFor, toggle } from "@/lib/schedule";
 import type { Detail, Full, Sheet, District, StateData } from "@/lib/types";
@@ -51,7 +51,7 @@ test("the shipped data holds sensible pay, a source for every figure, and no ext
   for (const { a } of states) {
     const s = load(a);
     for (const d of s.districts) {
-      expect(Object.keys(d).every((k) => "i n c t x y z p a ay".split(" ").includes(k))).toBe(true);
+      expect(Object.keys(d).every((k) => "i n c t x y z p a ay au an".split(" ").includes(k))).toBe(true);
       if (d.a) expect(s.paidUrl, a).toMatch(/^https?:/);
       for (const r of Object.values(d.p ?? {})) {
         expect(r.u, d.n).toMatch(/^https?:/);
@@ -161,5 +161,27 @@ test("Louisiana answers by years or by education, and says all years when asked 
   const both = view(la, { ...f, exp: 10, degree: "m30" });
   expect(both.exp).toBe(-1);
   expect(both.hits.filter((h) => h.f.guess).length).toBe(1); // no such figure there, so its master's one stands in
-  expect(view(la, { ...f, exp: 99 }).exp).toBe(25); // its last band starts at 21
+  expect(view(la, { ...f, exp: 99 }).hits.length).toBe(69); // its last band, from 21 years up
+});
+
+test("New York answers by education and years together, in its own five-year groups", () => {
+  const ny = load("NY"), f = { ...DEFAULTS, loc: "NY", kind: "paid" as const };
+  expect(view(ny, f).exp).toBe(-1); // no education picked, so only all years
+  const m = view(ny, { ...f, degree: "m", exp: 20 });
+  expect(m.exp).toBe(20);
+  expect(m.hits.length).toBeGreaterThan(700);
+  expect(view(ny, { ...f, degree: "m", exp: -1 }).hits.length).toBeGreaterThan(700); // it has no all-years figure by education
+  expect(bandOf(20, bandsOf(ny))).toBe("16-20");
+  expect(bandOf(20)).toBe("11-20");
+  for (const s of [null, ny, load("LA")]) for (const b of bandsOf(s)) expect(bandOf(yearIn(b), bandsOf(s))).toBe(b);
+});
+
+test("New York City shows once, citywide, with its own source", () => {
+  const city = load("NY").districts.filter((d) => /new york city/i.test(d.n));
+  expect(city.map((d) => d.i)).toEqual(["3620580"]);
+  expect(city[0].au).toMatch(/cityofnewyork/);
+});
+
+test("Georgia's figures say they include extra pay", () => {
+  expect(load("GA").paidNote).toMatch(/including extra pay/);
 });

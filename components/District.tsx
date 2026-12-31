@@ -2,10 +2,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadFull } from "@/lib/load";
 import {
-  BANDS, bandWords, DEFAULTS, DEGREES, detailCode, GRADES, miles, postedLane, ROLES, staffRole, stepWords, usd, view, yearText,
+  bandsOf, bandWords, DEFAULTS, DEGREES, detailCode, GRADES, miles, postedLane, ROLES, staffRole, stepWords, usd, view, yearText,
 } from "@/lib/pay";
 import { isDegree, laneOf, payAt, rowFor, toggle } from "@/lib/schedule";
-import type { Degree, District as Place, Filters, Full, PaidCell, Role, Sheet, StaffRole, StateData } from "@/lib/types";
+import type { Degree, District as Place, Filters, Full, PaidCell, PaidDegree, Role, Sheet, StaffRole, StateData } from "@/lib/types";
 
 type Line = { key: string; name: string; pay: number; sub?: string; guess?: boolean; on?: boolean; go?: () => void };
 
@@ -182,25 +182,30 @@ const Bars = ({ title, lines, wide }: { title: string; lines: Line[]; wide?: boo
 };
 const staff = (n: number | null | undefined) => (n == null ? undefined : `${n.toLocaleString("en-US")} staff`);
 
+const LEVELS = Object.keys(DEGREES) as Degree[];
 function Paid({ d, state, full }: { d: Place; state: StateData; full?: Full }) {
   const all = d.a?.teacher;
   const j = full?.j ?? {};
   if (!d.a && !Object.keys(j).length) return null;
   const line = (key: string, name: string, c?: PaidCell | [number, number | null]): Line[] => (c ? [{ key, name, pay: c[0], sub: staff(c[1]) }] : []);
-  const bands = BANDS.flatMap((b) => line(b, bandWords(b, state), all?.a?.[b]));
-  const degrees = (["b", "m", "m30", "s", "d"] as const).flatMap((k) => line(k, DEGREES[k as Degree], all?.[k]?.All));
+  const named = [...bandsOf(state), "early", "late"] as const;
+  const byYears = (k: PaidDegree) => named.flatMap((b) => line(b, bandWords(b), all?.[k]?.[b]));
+  const bands = byYears("a");
+  // New York splits years only within each level of education.
+  const within = bands.length ? [] : LEVELS.map((k): [string, Line[]] => [`${DEGREES[k]}, by years taught`, byYears(k)]);
+  const degrees = LEVELS.flatMap((k) => line(k, DEGREES[k], all?.[k]?.All));
   const grades = Object.entries(GRADES).flatMap(([k, t]) => line(k, t, j[`teacher.${k}`]));
   const subjects = (Object.keys(ROLES) as Role[]).filter((r) => r !== "teacher" && staffRole(r) === "teacher").flatMap((r) => line(r, ROLES[r].replace(/ teacher$/, ""), j[r]));
   const jobs = (Object.keys(ROLES) as Role[]).filter((r) => r === "teacher" || staffRole(r) !== "teacher")
     .flatMap((r) => line(r, ROLES[r], detailCode({ ...DEFAULTS, role: r }) ? j[r] : d.a?.[r as StaffRole]?.a?.All)).sort((a, b) => b.pay - a.pay);
-  const lists: [string, Line[]][] = [["By years taught", bands], ["By education", degrees], ["By grades taught", grades], ["By subject", subjects.sort((a, b) => b.pay - a.pay)], ["By job", jobs]];
+  const lists: [string, Line[]][] = [["By years taught", bands], ...within, ["By education", degrees], ["By grades taught", grades], ["By subject", subjects.sort((a, b) => b.pay - a.pay)], ["By job", jobs]];
   const shown = lists.filter(([, l]) => l.length > 1 || (l === jobs && l.length));
   const kinds = new Set([state.kind, ...Object.keys(j).map((k) => state.detail?.[k.split(".")[0] as Role] ?? state.kind)]);
   const kind = kinds.size > 1 ? "Medians or averages, as the state reports them," : state.kind === "median" ? "Median pay" : "Average pay";
   return (
     <section>
-      <div className="d-title"><h2>What staff are paid</h2><a href={state.paidUrl} target="_blank" rel="noreferrer">See the source</a></div>
-      <p className="mute">{kind} in {yearText(d.ay ?? "")}. {state.paidNote}</p>
+      <div className="d-title"><h2>What staff are paid</h2><a href={d.au ?? state.paidUrl} target="_blank" rel="noreferrer">See the source</a></div>
+      <p className="mute">{kind} in {yearText(d.ay ?? "")}. {d.an ?? state.paidNote}</p>
       <div className="line-grid">{shown.map(([t, l]) => <Bars key={t} title={t} lines={l} />)}</div>
     </section>
   );

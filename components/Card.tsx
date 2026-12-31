@@ -1,6 +1,6 @@
 "use client";
 import { forwardRef } from "react";
-import { BANDS, bandOf, bandText, DEGREES, kay, paidCells, paidOf, postedFigure, paidKind, postedLane, RAMP, ROLES, staffRole, STEPS, stepText, usd, yearText, type View } from "@/lib/pay";
+import { bandOf, bandsOf, bandText, DEGREES, kay, paidCells, paidOf, postedFigure, paidKind, postedLane, RAMP, ROLES, staffRole, STEPS, stepText, usd, yearText, type View } from "@/lib/pay";
 import type { Detail, District, Filters, StateData, StateRow } from "@/lib/types";
 import { Close } from "./Icons";
 
@@ -38,10 +38,10 @@ export const DistrictCard = forwardRef<HTMLDivElement, { d: District; f: Filters
       href = posted.u;
       if (all) also = `${who} here were paid ${usd(all[0])}${kind === "median" ? " at the median" : " on average"} in ${yearText(d.ay ?? "")}.`;
     } else if (view.kind === "paid" && cells) {
-      bars = BANDS.filter((b) => cells[b]).map((b) => ({ v: cells[b]![0], t: bandText(b, state), on: b === bandOf(view.exp) }));
+      bars = bandsOf(state).filter((b) => cells[b]).map((b) => ({ v: cells[b]![0], t: bandText(b), on: b === bandOf(view.exp, bandsOf(state)) }));
       if (bars.length < 2) bars = [];
       year = `${kind === "median" ? "Median" : "Average"} paid in ${yearText(d.ay ?? "")}`;
-      href = state.paidUrl;
+      href = d.au ?? state.paidUrl;
       const start = postedFigure(posted, 0, f.degree);
       if (start) also = `Its ${yearText(posted!.y)} schedule starts at ${usd(start.pay)}.`;
       if (!bars.length && cells.All) note = `${usd(cells.All[0])} across ${cells.All[1] == null ? "all years" : `${cells.All[1].toLocaleString("en-US")} staff`}.`;
