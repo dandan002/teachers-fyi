@@ -79,6 +79,7 @@ g.st{stroke:none}
 .st:focus{outline:0}
 .st:focus-visible{stroke:var(--ink);stroke-width:3}
 .st-label{pointer-events:none;text-anchor:middle;font-size:12.5px;fill:var(--ink)}
+.st.none{stroke:var(--line-strong)}
 .tiny{text-anchor:middle;font-size:12.5px;font-weight:600;fill:var(--ink)}
 .grab{cursor:grab;touch-action:none}
 .grab:active{cursor:grabbing}
@@ -135,7 +136,8 @@ tbody tr[aria-selected=true]{background:var(--chip)}
 .range i{position:absolute;top:-4px;width:4px;height:16px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 2px #fff}
 .ends{display:flex;justify-content:space-between;padding-top:6px;font-size:12px;line-height:16px;color:var(--mute)}
 .more{margin:12px}
-.empty{flex:1;padding:24px 12px;font-size:15px;line-height:24px;color:var(--ink-2)}
+.empty{padding:24px 12px 16px;font-size:15px;line-height:24px;color:var(--ink-2)}
+.ways{display:flex;flex-wrap:wrap;gap:8px;padding:0 12px 12px}
 .foot{padding:10px 12px 0;font-size:12px;line-height:17px;color:var(--mute);margin-top:auto}
 
 .district{display:flex;flex-direction:column;gap:40px;padding:8px 8px 24px}
@@ -197,6 +199,7 @@ tbody tr[aria-selected=true]{background:var(--chip)}
 .lines small{display:block;font-size:12px;line-height:16px;color:var(--mute)}
 .lines i{display:block;height:18px;border-radius:6px;background:#93cee8}
 .lines .num{white-space:nowrap;text-align:right;font-weight:600}
+.foot .link{font:inherit;text-decoration:underline;text-underline-offset:3px}
 .lines .link{font-size:14px}
 .wide i{background:#d9d6d5}
 .wide .on i{background:#5aa7d1}

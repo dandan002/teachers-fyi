@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { bandOf, bandsOf, yearIn, DEFAULTS, GRADES, ROLES, nearest, thirdOf, paidFigure, postedFigure, view, yearRange } from "@/lib/pay";
+import { bandOf, bandsOf, yearIn, DEFAULTS, GRADES, ROLES, nearest, rolePlaces, thirdOf, paidFigure, postedFigure, view, yearRange } from "@/lib/pay";
 import { fromQuery, toQuery } from "@/lib/url";
 import { laneOf, payAt, rowFor, toggle } from "@/lib/schedule";
-import type { Detail, Full, Sheet, District, StateData } from "@/lib/types";
+import type { Detail, Full, Role, RolePlaces, StaffRole, Sheet, District, StateData } from "@/lib/types";
 
 const load = (s: string): StateData => JSON.parse(readFileSync(`public/data/d/${s}.json`, "utf8"));
 const states: { a: string }[] = JSON.parse(readFileSync("public/data/states.json", "utf8"));
@@ -101,13 +101,32 @@ test("subjects and grades come from the state's own split", () => {
   expect(both.exp).toBe(-1); // subject with grades has no years
   expect(both.hits.length).toBeGreaterThan(200);
 });
-test("a state with no split shows all teachers, marked", () => {
-  const v = view(load("OH"), { ...DEFAULTS, loc: "OH", role: "math" });
-  expect(v.hits.length).toBeGreaterThan(0);
-  expect(v.hits.every((h) => h.f.guess)).toBe(true);
+test("all-teacher pay never stands in for one subject", () => {
+  const f = { ...DEFAULTS, loc: "TX", role: "sped" as const };
+  expect(view(load("TX"), f)).toMatchObject({ kind: "paid", hits: [] });
+  expect(view(load("TX"), { ...f, role: "teacher", grades: "elem" }).hits).toEqual([]);
+  expect(view(load("TX"), { ...f, kind: "posted" }).hits.length).toBeGreaterThan(0); // the shared schedule, when asked
+});
+test("one role across the country ranks only places with it, and extra pay last", () => {
+  const place = (id: string, x?: 1) => ({ id, n: id, a: id, y: "2025-26", note: "", x });
+  const p = { places: [place("GA", 1), place("PA"), place("WA")], published: {}, pay: { sped: { "": { GA: [90000, 5], PA: [70000, 5], WA: [80000, 5] }, "d:m": { PA: [75000, 2] } } } } as RolePlaces;
+  const ids = (patch: object) => rolePlaces(p, { ...DEFAULTS, role: "sped", ...patch }).map((r) => r.place.id);
+  expect(ids({})).toEqual(["WA", "PA", "GA"]);
+  expect(ids({ degree: "m" })).toEqual(["PA"]);
+  expect(ids({ min: 85000 })).toEqual(["GA"]);
+  expect(ids({ degree: "m", grades: "elem" })).toEqual([]); // never a wider figure in its place
+  expect(ids({ role: "math" })).toEqual([]);
 });
 test("a role nobody reports shows nothing", () => {
   expect(view(load("OH"), { ...DEFAULTS, loc: "OH", role: "principal" }).hits).toEqual([]);
+});
+test("each place's own page has every role it is listed for", () => {
+  const p = JSON.parse(readFileSync("public/data/places.json", "utf8")) as RolePlaces;
+  expect(p.places.map((x) => x.id)).toEqual(["PA", "WA", "OK", "ND", "GA", "NYC", "CHI", "WI", "NJ"]);
+  for (const [role, by] of Object.entries(p.pay)) for (const id of Object.keys(by[""] ?? {})) {
+    const a = p.places.find((x) => x.id === id)!.a, s = load(a);
+    expect(!!s.detail?.[role as Role] || s.districts.some((d) => d.a?.[role as StaffRole]), `${id} ${role}`).toBe(true);
+  }
 });
 test("every detail file belongs to a known district and filter", () => {
   for (const { a } of states) {

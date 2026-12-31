@@ -57,6 +57,15 @@ export type Full = {
 };
 /** district id, then grades ("" is every grade) */
 export type Detail = Record<string, Partial<Record<Grades, PaidRole>>>;
+/** Pay for a role across a whole place, worked out from individual staff records. d: it is one district. x: extra pay is included. */
+export type RolePlace = { id: string; n: string; a: string; d?: string; y: string; note: string; x?: 1 };
+export type RolePlaces = {
+  places: RolePlace[];
+  /** role, then "" or the split, such as "g:elem", "d:m" or "g:elem d:m", then place */
+  pay: Partial<Record<Role, Record<string, Record<string, PaidCell>>>>;
+  /** states that publish their own figure for the role, with no records behind it */
+  published: Partial<Record<Role, string[]>>;
+};
 export type StateRow = { n: string; a: string; avg: number; st: number; posted: number; paid: number; total: number };
 /** name, state, id, city, lon, lat, schools */
 export type IndexRow = [string, string, string, string, number | null, number | null, number];

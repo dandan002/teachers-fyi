@@ -1,4 +1,4 @@
-import type { Band, Degree, Detail, District, Filters, Grades, PaidCell, PaidDegree, PaidRole, Posted, Role, StaffRole, StateData, Subject } from "./types";
+import type { Band, Degree, Detail, District, Filters, Grades, PaidCell, PaidDegree, PaidRole, Posted, Role, RolePlace, RolePlaces, StaffRole, StateData, Subject } from "./types";
 
 export const DEFAULTS: Filters = {
   loc: "us", near: "", county: "", district: "", school: "", role: "teacher", grades: "", degree: "", min: 0, exp: 10, kind: "", metric: "avg", open: "",
@@ -71,14 +71,15 @@ export const yearText = (y: string) => y.replace("-", "–");
 /** Every subject sits on the teacher schedule. Null when no schedule we hold covers the role. */
 export const staffRole = (r: Role): StaffRole | null => (isTeacher(r) ? "teacher" : BASIC.includes(r) ? (r as StaffRole) : null);
 
-/** Paid figures for the role and grades: exactly those, or all teachers when the state doesn't split them. */
-export function paidOf(d: District, f: Filters, detail: Detail | null): { r: PaidRole; exact: boolean } | null {
+/** Paid figures for exactly this role and these grades. All-teacher pay never stands in for one role. */
+export function paidOf(d: District, f: Filters, detail: Detail | null): { r: PaidRole } | null {
   if (detail) {
     const r = detail[d.i]?.[isTeacher(f.role) ? f.grades : ""];
-    return r ? { r, exact: true } : null;
+    return r ? { r } : null;
   }
+  if (detailCode(f)) return null;
   const role = staffRole(f.role), r = role && d.a?.[role];
-  return r ? { r, exact: !detailCode(f) } : null;
+  return r ? { r } : null;
 }
 
 export type Figure = {
@@ -124,7 +125,7 @@ export function paidFigure(d: District, f: Filters, exp: number, detail: Detail 
     const all = bands.flatMap((b) => got.cells[b]?.[0] ?? []);
     if (all.length > 1) [lo, hi] = [Math.min(...all), Math.max(...all)];
   }
-  return { pay: cell[0], guess: !got.exact || !paid!.exact, lo, hi, year: d.ay ?? "", staff: cell[1] };
+  return { pay: cell[0], guess: !got.exact, lo, hi, year: d.ay ?? "", staff: cell[1] };
 }
 export const hasDegrees = (r?: PaidRole) => !!r && !!(r.b || r.b30 || r.m || r.m30 || r.s || r.d);
 
@@ -170,6 +171,8 @@ export function nearest(exp: number, years: number[], has: boolean[]): number {
 
 /** Posted schedules answer first unless paid figures cover far more districts. */
 export function pickKind(f: Filters, o: Offers, exact = false): "posted" | "paid" {
+  // A schedule covers every subject alike, so it answers for one only when asked.
+  if (detailCode(f) && !exact) return f.kind === "posted" && o.posted ? "posted" : "paid";
   if (f.kind && o[f.kind]) return f.kind;
   if (!o.paid) return "posted";
   if (exact) return "paid"; // asked for a subject or grades this state does split out
@@ -234,6 +237,15 @@ export function view(s: StateData, f: Filters, detail: Detail | null = null): Vi
   found.sort((a, b) => b.f.pay - a.f.pay || a.d.n.localeCompare(b.d.n));
   const thirds = thirdOf(found.map((h) => h.f.pay));
   return { kind, exp, place, offers: o, hits: found.map((h) => ({ ...h, third: thirds(h.f.pay) })) };
+}
+
+/** The places with this role's pay, highest first. Figures that include extra pay come last, as they can't be ranked with the rest. */
+export function rolePlaces(p: RolePlaces, f: Filters): { place: RolePlace; cell: PaidCell }[] {
+  const by = p.pay[f.role] ?? {};
+  const key = [f.grades && isTeacher(f.role) && `g:${f.grades}`, f.degree && `d:${f.degree}`].filter(Boolean).join(" ");
+  const rows = p.places.flatMap((place) => { const cell = by[key]?.[place.id]; return cell && cell[0] >= f.min ? [{ place, cell }] : []; });
+  rows.sort((a, b) => (a.place.x ?? 0) - (b.place.x ?? 0) || b.cell[0] - a.cell[0]);
+  return rows;
 }
 
 export const THIRDS = [RAMP[0], RAMP[2], RAMP[4]];
