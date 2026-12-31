@@ -1,9 +1,9 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import stateRows from "@/public/data/states.json";
 import { flat } from "@/lib/ask";
 import { loadCounties, loadDetail, loadIndex, loadPlaces, loadSchools, loadState, type Counties } from "@/lib/load";
-import { bandOf, bandsOf, bandText, bandWords, DEFAULTS, DEGREES, detailCode, GRADES, isTeacher, paidKind, postedFigure, RAMP, rolePlaces, ROLE_GROUPS, ROLES, staffRole, STEPS, stepText, stepWords, THIRDS, usd, view as build, yearIn, yearRange, yearText } from "@/lib/pay";
+import { bandOf, bandsOf, bandText, bandWords, DEFAULTS, DEGREES, detailCode, GRADES, isTeacher, ownFigure, paidKind, paidSource, postedFigure, RAMP, rolePlaces, ROLE_GROUPS, ROLES, staffRole, STEPS, stepText, stepWords, THIRDS, usd, view as build, yearIn, yearRange, yearText } from "@/lib/pay";
 import type { Detail, FilterKey, Filters, Grades, PlaceIndex, Role, RolePlaces, SchoolRow, StateData, StateRow } from "@/lib/types";
 import { search } from "@/lib/search";
 import { fromQuery, toQuery } from "@/lib/url";
@@ -145,7 +145,7 @@ export default function Explore() {
   const teacherOnly = isTeacher(f.role);
   // One role across the country: only places whose staff records say who does that job.
   const byRole = us && (f.role !== "teacher" || !!f.grades);
-  const wantRoles = byRole && !roles;
+  const wantRoles = us && !roles;
   const loadRoles = useCallback(() => { setBroken(false); loadPlaces().then(setRoles, () => setBroken(true)); }, []);
   useEffect(() => { if (wantRoles) loadRoles(); }, [wantRoles, loadRoles]);
   const found = useMemo(() => (byRole && roles ? rolePlaces(roles, f) : null), [byRole, roles, f]);
@@ -156,16 +156,21 @@ export default function Explore() {
       sub: [cell[1] != null && `${cell[1].toLocaleString("en-US")} staff`, yearText(place.y), place.x && "includes extra pay"].filter(Boolean).join(" · "),
     }));
     if (us) {
+      const have = (s: StateRow) => {
+        const p = f.metric === "avg" && roles?.places.find((x) => x.a === s.a && !x.d), cell = p && roles?.pay.teacher?.[""]?.[p.id];
+        return cell ? `Median from staff records: ${usd(cell[0])} in ${yearText(p.y)}${p.x ? ", with extra pay" : ""}` : undefined;
+      };
       return ALL.filter((s) => s[f.metric] >= f.min).sort((a, b) => b[f.metric] - a[f.metric])
-        .map((s) => ({ id: s.a, name: s.n, sub: s.total ? `${s.total.toLocaleString("en-US")} ${s.total === 1 ? "district" : "districts"}` : "", pay: s[f.metric], guess: false, lo: s.st, hi: s.avg }));
+        .map((s) => ({ id: s.a, name: s.n, sub: s.total ? `${s.total.toLocaleString("en-US")} ${s.total === 1 ? "district" : "districts"}` : "", also: have(s), pay: s[f.metric], guess: false, lo: s.st, hi: s.avg }));
     }
     if (!v) return [];
     const mixed = new Set(v.hits.map((h) => h.f.year)).size > 1;
     return v.hits.map(({ d, f: g }) => ({
       id: d.i, name: d.n, pay: g.pay, guess: g.guess, lo: g.lo, hi: g.hi,
       sub: [d.c, g.staff != null && `${g.staff.toLocaleString("en-US")} staff`, mixed && yearText(g.year)].filter(Boolean).join(" · "),
+      also: (v.kind === "paid" && ownFigure(state!, d, f)) || undefined,
     }));
-  }, [us, byRole, found, f.metric, f.min, v]);
+  }, [us, byRole, found, roles, state, f, v]);
 
   const pickState = useCallback((a: string) => {
     if (ALL.find((s) => s.a === a)?.total || a === "NC") pickPlace(`state|${a}`); else setSelected((s) => (s === a ? "" : a));
@@ -339,9 +344,11 @@ function together(s: StateData, f: Filters) {
 }
 
 function Foot({ f, state, v, us, detail }: { detail: Detail | null; f: Filters; state: StateData | null; v: ReturnType<typeof build> | null; us: boolean }) {
-  if (us) return <p className="foot">NEA figures for all teachers. Role, degree and years apply once you pick a state. <a href={NEA} target="_blank" rel="noreferrer">Source</a></p>;
+  if (us) return <p className="foot">NEA averages for all teachers in 2024–25. Medians from staff records are shown beneath where we have them. Role, degree and years apply once you pick a state. <a href={NEA} target="_blank" rel="noreferrer">Source</a></p>;
   if (!state || !v) return null;
   const guess = v.hits.some((h) => h.f.guess);
+  const one = v.hits.length === 1 ? v.hits[0].d : undefined; // New York City has its own source
+  let theirs: ReactNode = null;
   const out: string[] = [];
   if (v.kind === "posted") {
     out.push("What the schedule says, before stipends.");
@@ -361,9 +368,9 @@ function Foot({ f, state, v, us, detail }: { detail: Detail | null; f: Filters; 
         : "This state doesn't split these figures by years taught.");
     }
     out.push(together(state, f));
-    const alone = v.hits.length === 1 ? v.hits[0].d.an : undefined; // New York City has its own source
-    if (alone ?? state.paidNote) out.push(alone ?? state.paidNote);
+    out.push(paidSource(state, one, f).note);
+    if (state.own && f.role === "teacher" && !f.grades && !f.degree) theirs = <> State-published figures are for each district&rsquo;s teachers of every experience level. <a href={state.own.url} target="_blank" rel="noreferrer">State source</a></>;
   }
   if (f.school) out.push("Schools pay on their district's schedule.");
-  return <p className="foot">{out.filter(Boolean).join(" ")} {v.kind === "paid" ? <a href={state.paidUrl} target="_blank" rel="noreferrer">Source</a> : "Open a district for its source."}</p>;
+  return <p className="foot">{out.filter(Boolean).join(" ")} {v.kind === "paid" ? <><a href={paidSource(state, one, f).url} target="_blank" rel="noreferrer">Source</a>{theirs}</> : "Open a district for its source."}</p>;
 }

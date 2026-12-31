@@ -2,7 +2,7 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { kay, usd } from "@/lib/pay";
 
-export type Row = { id: string; name: string; sub: string; pay: number; guess: boolean; lo: number | null; hi: number | null };
+export type Row = { id: string; name: string; sub: string; also?: string; pay: number; guess: boolean; lo: number | null; hi: number | null };
 const FIRST = 50;
 
 /** The ranked list. Bars share one scale, so rows compare at a glance. */
@@ -39,7 +39,7 @@ function Results({ rows, columns, selected, onPick, pinned }: {
         <tbody ref={body}>
           {shown.map((r) => (
             <tr key={r.id} aria-selected={r.id === selected} onClick={() => onPick(r.id)}>
-              <th scope="row"><button type="button" className="link">{r.name}</button><div className="mute">{r.sub}</div></th>
+              <th scope="row"><button type="button" className="link">{r.name}</button><div className="mute">{r.sub}</div>{r.also && <div className="mute">{r.also}</div>}</th>
               <td className="right pay num">{r.guess && <span title="About. See the note under the list.">≈ </span>}{usd(r.pay)}</td>
               {bars && (
                 <td className="range-col">

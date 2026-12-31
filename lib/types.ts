@@ -33,6 +33,7 @@ export type District = {
   ay?: string;
   au?: string; // source of the paid figures, when it isn't the state's
   an?: string; // and what they cover
+  o?: Partial<Record<"teacher" | "admin" | "support", number>>; // the state's own published figure for the whole district
 };
 export type StateData = {
   a: string;
@@ -40,6 +41,8 @@ export type StateData = {
   paidNote: string;
   paidUrl: string;
   postedNote: string;
+  /** Where paid figures come from staff records, what the state publishes itself. only: roles the records don't name. */
+  own?: { kind: "median" | "average"; y: string; note: string; url: string; only: Role[] };
   bands?: Band[]; // where the state groups years its own way
   statewide?: Partial<Record<StaffRole, Posted & { n: string }>>;
   /** Lists in r/{state}-{code}.json, and whether each holds medians or averages. */

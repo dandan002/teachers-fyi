@@ -23,6 +23,16 @@ export const GRADES: Record<Exclude<Grades, "">, string> = {
 export const isTeacher = (r: Role) => r === "teacher" || Object.hasOwn(SUBJECTS, r);
 /** Medians or averages, for whichever list is showing. */
 export const paidKind = (s: StateData, f: Filters, detail: Detail | null) => (detail && s.detail?.[f.role]) || s.kind;
+/** Year, link and note behind a paid figure. */
+export function paidSource(s: StateData, d: District | undefined, f: Filters) {
+  if (s.own?.only.includes(f.role)) return { y: s.own.y, url: s.own.url, note: s.own.note };
+  return { y: d?.ay ?? "", url: d?.au ?? s.paidUrl, note: d?.an ?? s.paidNote };
+}
+/** The state's own figure for all teachers in a district, where staff records answer first. */
+export function ownFigure(s: StateData, d: District, f: Filters) {
+  if (!s.own || !d.o?.teacher || f.role !== "teacher" || f.grades || f.degree) return null;
+  return `State-published ${s.own.kind}: ${usd(d.o.teacher)} in ${yearText(s.own.y)}`;
+}
 /** Which detail file answers these filters, if the plain figures don't. */
 export function detailCode(f: Filters): Role | null {
   if (isTeacher(f.role)) return f.role !== "teacher" || f.grades ? f.role : null;
@@ -232,6 +242,7 @@ export function view(s: StateData, f: Filters, detail: Detail | null = null): Vi
   } else if (f.county) place = place.filter((d) => d.c === f.county);
   const found = place.flatMap((d) => {
     const fig = kind === "posted" ? postedFigure(role ? d.p?.[role] : undefined, exp, f.degree) : paidFigure(d, f, exp, detail, bands);
+    if (fig && kind === "paid") fig.year = paidSource(s, d, f).y;
     return fig && fig.pay >= f.min ? [{ d, f: fig }] : [];
   });
   found.sort((a, b) => b.f.pay - a.f.pay || a.d.n.localeCompare(b.d.n));
