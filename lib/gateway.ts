@@ -12,7 +12,7 @@ export const MODELS = {
   "meta/muse-glimmer-30b": { order: ["togetherai"], in: 0.35, out: 1.5, effort: "none" },
 } as const;
 export type Model = keyof typeof MODELS;
-export const DEFAULT_MODEL: Model = "openai/gpt-oss-20b";
+export const DEFAULT_MODEL: Model = "deepseek/deepseek-v4.1-flash-1214";
 
 export type Reply = { reading: Reading | null; ms: number; in: number; out: number };
 

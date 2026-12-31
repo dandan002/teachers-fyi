@@ -14,6 +14,8 @@ export type Question = {
   read: { years: number; place: [Reading["place_type"], string, string]; unused: string[] };
 };
 export const questions: Question[] = JSON.parse(readFileSync("tests/questions.json", "utf8"));
+/** Written before the prompt was tuned on the 200, to give a fairer score. */
+export const fresh: Pick<Question, "q" | "want">[] = JSON.parse(readFileSync("tests/questions-fresh.json", "utf8"));
 
 /** Filters that came out wrong. Everything not asked for has to stay at its default. */
 export function wrong(got: Filters, want: Question["want"]): string[] {

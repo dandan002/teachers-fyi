@@ -3,21 +3,22 @@ import { test } from "vitest";
 import { ask } from "@/lib/ask";
 import { MODELS, readWith, type Model } from "@/lib/gateway";
 import { resolve } from "@/lib/reading";
-import { index, questions, schoolsOf, states, wrong, type Question } from "./score";
+import { fresh, index, questions, schoolsOf, states, wrong, type Question } from "./score";
 
 /**
  * Run with "npm run score". Without a key it scores word matching only, for free.
- * With the key it asks every model all 200 questions. MODEL picks one model, LIMIT the first few questions.
+ * With the key it asks every model all 200 questions. SET=fresh asks the 60 fresh ones. MODEL picks one model, LIMIT the first few questions.
  * Pass mark: 190 of 200 right, and 95% of answers within a second.
  */
 const key = process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || "";
-const set = questions.slice(0, Number(process.env.LIMIT) || questions.length);
+const all = process.env.SET === "fresh" ? fresh : questions;
+const set = all.slice(0, Number(process.env.LIMIT) || all.length);
 const percentile = (v: number[], p: number) => Math.round([...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(v.length * p))] ?? 0);
 
 async function scoreModel(model: Model) {
   const ms: number[] = [], misses: string[] = [], queue = [...set];
   let cost = 0, failed = 0;
-  const one = async (x: Question) => {
+  const one = async (x: Pick<Question, "q" | "want">) => {
     const r = await readWith(model, x.q, key, { ms: 15_000, keepNothing: process.env.AI_KEEP_NOTHING !== "0", url: process.env.AI_GATEWAY_URL });
     ms.push(r.ms);
     cost += (r.in * MODELS[model].in + r.out * MODELS[model].out) / 1e6;
