@@ -20,7 +20,6 @@ const CODES = ALL.map((s) => s.a);
 const nameOf = (a: string) => ALL.find((s) => s.a === a)?.n ?? a;
 const EXAMPLES = ["Special ed near Dallas, ten years in", "Which states pay new teachers best?", "What does Plano East pay with a master's?"];
 const AMOUNTS = [45, 50, 55, 60, 65, 70, 75, 80, 90, 100].map((n) => n * 1000);
-const NEA = "https://www.nea.org/resource-library/educator-pay-and-student-spending-how-does-your-state-rank";
 const NOWHERE = { near: "", county: "", district: "", school: "" };
 
 export default function Explore() {
@@ -158,10 +157,14 @@ export default function Explore() {
     if (us) {
       const have = (s: StateRow) => {
         const p = f.metric === "avg" && roles?.places.find((x) => x.a === s.a && !x.d), cell = p && roles?.pay.teacher?.[""]?.[p.id];
-        return cell ? `Median from staff records: ${usd(cell[0])} in ${yearText(p.y)}${p.x ? ", with extra pay" : ""}` : undefined;
+        return cell ? `Median ${usd(cell[0])}` : undefined;
       };
-      return ALL.filter((s) => s[f.metric] >= f.min).sort((a, b) => b[f.metric] - a[f.metric])
-        .map((s) => ({ id: s.a, name: s.n, sub: s.total ? `${s.total.toLocaleString("en-US")} ${s.total === 1 ? "district" : "districts"}` : "", also: have(s), pay: s[f.metric], guess: false, lo: s.st, hi: s.avg }));
+      // Total pay can't be ranked with base pay, so it goes last.
+      return ALL.flatMap((s) => { const p = s[f.metric]; return p && p.v >= f.min ? [{ s, p }] : []; }).sort((a, b) => (a.p.x ?? 0) - (b.p.x ?? 0) || b.p.v - a.p.v)
+        .map(({ s, p }) => ({
+          id: s.a, name: s.n, also: have(s), pay: p.v, guess: !!p.g, lo: null, hi: null,
+          sub: [`${p.n.toLocaleString("en-US")} ${p.n === 1 ? p.by.slice(0, -1) : p.by}`, yearRange(p.y), p.x && "includes extra pay"].filter(Boolean).join(" · "),
+        }));
     }
     if (!v) return [];
     const mixed = new Set(v.hits.map((h) => h.f.year)).size > 1;
@@ -276,11 +279,11 @@ export default function Explore() {
             {!us && <button type="button" className="btn-line back" onClick={() => pickPlace("state|us")}>All states</button>}
             <div className="legend">{legend.map((g) => <span key={g.t}><i style={{ background: g.c }} />{g.t}</span>)}</div>
             {chosen && v && state && <DistrictCard ref={cardRef} d={chosen} f={f} detail={extra} view={v} state={state} onClose={() => setSelected("")} onOpen={() => open(chosen.i)} />}
-            {chosenState && <StateCard s={chosenState} metric={f.metric} onClose={() => setSelected("")} />}
+            {chosenState && <StateCard s={chosenState} onClose={() => setSelected("")} />}
           </section>
           <section aria-label="Results" className="results">
             <div className="results-head">
-              <div><h2 aria-live="polite">{count}</h2><span className="mute">{byRole ? "" : us ? "2024–25" : v && yearRange(v.hits.map((h) => h.f.year))}</span></div>
+              <div><h2 aria-live="polite">{count}</h2><span className="mute">{us ? "" : v && yearRange(v.hits.map((h) => h.f.year))}</span></div>
               {v && (
                 <div className={"seg" + ring("kind")} role="group" aria-label="Posted or paid">
                   <button type="button" aria-pressed={v.kind === "posted"} disabled={!v.offers.posted} onClick={() => change({ kind: "posted" })}>Posted</button>
@@ -294,7 +297,7 @@ export default function Explore() {
             {byRole && !found && <p className="empty">{broken ? <>These figures didn&rsquo;t load. <button type="button" className="link" onClick={loadRoles}>Try again</button></> : "Loading"}</p>}
             {empty ? <p className="empty">{empty}</p> : rows.length > 0 && (
               <Results rows={rows} selected={selected} onPick={pickRow}
-                columns={byRole ? ["Place", "Median", "Middle half of staff"] : us ? ["State", f.metric === "avg" ? "Average" : "Starting", "Starting to average"] : ["District", v!.kind === "posted" ? stepWords(v!.exp) : bandWords(bandOf(v!.exp, bandsOf(state))), wide]} />
+                columns={byRole ? ["Place", "Median", "Middle half of staff"] : us ? ["State", f.metric === "avg" ? "Average" : "Starting",  ""] : ["District", v!.kind === "posted" ? stepWords(v!.exp) : bandWords(bandOf(v!.exp, bandsOf(state))), wide]} />
             )}
             {missing && (
               <div className="ways">
@@ -317,6 +320,20 @@ function Pick({ label, value, options = [], groups, disabled, ring, onChange }: 
     <label className={"pick" + ring + (disabled ? " off" : "")}>{label} <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
       {groups ? groups.map(([t, o]) => <optgroup key={t} label={t}>{list(o)}</optgroup>) : list(options)}
     </select><Chevron /></label>
+  );
+}
+
+/** How the state figures are worked out, and which states have none. */
+function UsFoot({ metric }: { metric: Filters["metric"] }) {
+  const none = ALL.filter((s) => !s[metric]).map((s) => s.n);
+  return (
+    <p className="foot">
+      {metric === "avg"
+        ? "Our own averages for all teachers, from staff records or from each district’s pay weighted by its teachers. ≈ is a rougher estimate: the state gives no staff counts, so districts are weighted by schools, or it reports medians. "
+        : "Our own averages of the first step for a bachelor’s degree on posted schedules, weighted by schools. States appear once schedules cover half their public schools. "}
+      School years differ, and so does what states count as pay. Open a state for its sources.
+      {none.length > 0 && ` No ${metric === "avg" ? "average" : "starting pay"} yet for ${none.length} places: ${none.join(", ")}.`}
+    </p>
   );
 }
 
@@ -344,7 +361,7 @@ function together(s: StateData, f: Filters) {
 }
 
 function Foot({ f, state, v, us, detail }: { detail: Detail | null; f: Filters; state: StateData | null; v: ReturnType<typeof build> | null; us: boolean }) {
-  if (us) return <p className="foot">NEA averages for all teachers in 2024–25. Medians from staff records are shown beneath where we have them. Role, degree and years apply once you pick a state. <a href={NEA} target="_blank" rel="noreferrer">Source</a></p>;
+  if (us) return <UsFoot metric={f.metric} />;
   if (!state || !v) return null;
   const guess = v.hits.some((h) => h.f.guess);
   const one = v.hits.length === 1 ? v.hits[0].d : undefined; // New York City has its own source

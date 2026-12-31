@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { bandOf, bandsOf, yearIn, DEFAULTS, GRADES, ROLES, nearest, ownFigure, paidSource, rolePlaces, thirdOf, usd, yearText, paidFigure, postedFigure, view, yearRange } from "@/lib/pay";
 import { fromQuery, toQuery } from "@/lib/url";
 import { laneOf, payAt, rowFor, toggle } from "@/lib/schedule";
-import type { Detail, Full, Role, RolePlaces, StaffRole, Sheet, District, StateData } from "@/lib/types";
+import type { Detail, Full, Role, RolePlaces, StaffRole, StateRow, Sheet, District, StateData } from "@/lib/types";
 
 const load = (s: string): StateData => JSON.parse(readFileSync(`public/data/d/${s}.json`, "utf8"));
 const states: { a: string }[] = JSON.parse(readFileSync("public/data/states.json", "utf8"));
@@ -106,6 +106,16 @@ test("all-teacher pay never stands in for one subject", () => {
   expect(view(load("TX"), f)).toMatchObject({ kind: "paid", hits: [] });
   expect(view(load("TX"), { ...f, role: "teacher", grades: "elem" }).hits).toEqual([]);
   expect(view(load("TX"), { ...f, kind: "posted" }).hits.length).toBeGreaterThan(0); // the shared schedule, when asked
+});
+test("state averages are ours, and a state we can't cover has none", () => {
+  const rows = states as unknown as StateRow[], of = (a: string) => rows.find((s) => s.a === a)!;
+  expect(rows.length).toBe(51);
+  expect(of("GA").avg?.x).toBe(1);
+  for (const a of ["PA", "WA", "NJ", "TX", "CA"]) expect(of(a).avg, a).toMatchObject({ by: "teachers" });
+  for (const a of ["OH", "NY"]) expect(of(a).avg?.g, a).toBe(1); // no staff counts, or medians
+  for (const a of ["MO", "CT", "WY"]) expect([of(a).avg, of(a).st], a).toEqual([undefined, undefined]);
+  expect(of("TX").st).toBeUndefined(); // schedules cover under half its schools
+  for (const s of rows) for (const p of [s.avg, s.st]) if (p) { expect(p.v, s.a).toBeGreaterThan(35000); expect(p.v, s.a).toBeLessThan(130000); expect(p.y.length).toBeGreaterThan(0); }
 });
 test("the state's own figure sits beside staff records, each with its year", () => {
   const nj = load("NJ"), f = { ...DEFAULTS, loc: "NJ" };

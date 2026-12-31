@@ -19,7 +19,7 @@ ROLES = ("teacher", "counselor", "librarian", "nurse")
 PLAIN = ("LA",)                     # their split figures cover all teachers, so they belong with the plain ones
 BANDS = ["All", "0", "1-5", "6-10", "11-20", "21-30", "31+", "21+", "early", "late"]
 STATE_BANDS = {"LA": ["0", "1-5", "6-10", "11-20", "21+"], "NY": ["1-5", "6-10", "11-15", "16-20", "21-25", "26-30", "31-35", "36-40", "41+"]}
-STATE_NAMES = {s["a"]: s["n"] for s in json.loads((ROOT / "scripts/nea-state-pay.json").read_text())}
+STATE_NAMES = json.loads((ROOT / "scripts/states.json").read_text())
 
 
 def rows(path):
@@ -481,10 +481,48 @@ def record_dates():
         if r["geography"] == "place" and r["place"] not in found:
             m = re.search(f"{day}(?: to {day})?", r["basis"])
             found[r["place"]] = m.group(0) if m else ""
+            if "as first reported" in r["basis"]:
+                found[r["place"], "first"] = " As first reported for the year. Final figures come later."
     for id in ("GA", "CHI", "NYC"):
         if not found.get(id):
             sys.exit(f"No date in the basis of {id}'s records")
     return found
+
+
+def own_averages(D):
+    """Each state's average and starting pay for teachers, worked out here. A state we can't cover gets neither.
+
+    avg: from individual records where we hold them, else from district figures weighted by teachers. Where the state
+    gives no staff counts the weights are schools, and New York's districts report medians, so those are marked g.
+    st: the first step of posted schedules, weighted by schools, where they cover half the state's public schools.
+    """
+    out = {a: {} for a in STATE_NAMES}
+    for r in rows(AGGREGATES):
+        if r["geography"] == "place" and r["place"] in STATE_NAMES and r["role"] == "teacher" and r["subject"] == r["level"] == r["degree"] == r["band"] == "All":
+            out[r["place"]]["avg"] = {"v": round(num(r["mean"])), "y": [r["school_year"]], "n": int(float(r["n"])), "by": "teachers", **({"x": 1} if "total" in r["pay_kind"] else {})}
+    schools_in = Counter()
+    geo = sorted(p for p in (SRC / "nces").rglob("*") if re.search(r"geocode.*sch", p.name, re.I) and p.suffix.lower() in (".csv", ".txt"))[-1]
+    sep = "|" if "|" in geo.open(errors="replace").readline() else ","
+    with geo.open(encoding="utf-8-sig", errors="replace", newline="") as f:
+        for r in csv.DictReader(f, delimiter=sep):
+            schools_in[r.get("STATE") or r.get("state")] += 1
+    years = lambda ys: sorted({min(ys), max(ys)})
+    for a in STATE_NAMES:
+        paid = [(d["a"]["teacher"]["a"]["All"], d["ay"], max(d.get("z", 0), 1)) for d in D[a].values() if d.get("a", {}).get("teacher", {}).get("a", {}).get("All")]
+        seen = sum(z for _, _, z in paid)
+        if "avg" not in out[a] and seen * 2 >= schools_in[a] > 0:
+            counted = [(c[0], c[1], y) for c, y, _ in paid if c[1]]
+            if len(counted) * 10 >= len(paid) * 9:
+                n = sum(k for _, k, _ in counted)
+                out[a]["avg"] = {"v": round(sum(v * k for v, k, _ in counted) / n), "y": years([y for *_, y in counted]), "n": n, "by": "teachers", **({"g": 1} if PAID_KIND.get(a) == "median" else {})}
+            else:
+                out[a]["avg"] = {"v": round(sum(c[0] * z for c, _, z in paid) / seen), "y": years([y for _, y, _ in paid]), "n": len(paid), "by": "districts", "g": 1}
+        first = [(d["p"]["teacher"]["b"][0], d["p"]["teacher"]["y"], max(d.get("z", 0), 1)) for d in D[a].values() if d.get("p", {}).get("teacher") and d["p"]["teacher"]["b"][0]]
+        seen = sum(z for *_, z in first)
+        if first and seen * 2 >= schools_in[a]:
+            out[a]["st"] = {"v": round(sum(v * z for v, _, z in first) / seen), "y": years([y for _, y, _ in first]), "n": len(first), "by": "districts"}
+        print(a, "covers", schools_in[a], "schools:", round(100 * seen / max(schools_in[a], 1)), "% posted", out[a])
+    return out
 
 
 def by_place(district_of, detail):
@@ -617,15 +655,14 @@ def main():
 
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "d").mkdir(exist_ok=True)
-    nea = json.loads((ROOT / "scripts/nea-state-pay.json").read_text())
+    averages = own_averages(D)
     index, summary, counties = [], [], Counter()
     _, towns = schools(places, D)
     dump = lambda p, o: p.write_text(json.dumps(o, separators=(",", ":"), ensure_ascii=False))
-    for s in nea:
-        a = s["a"]
+    for a, name in STATE_NAMES.items():
         ds = sorted(D[a].values(), key=lambda d: d["n"])
         np, na = sum("p" in d for d in ds), sum("a" in d for d in ds)
-        meta = {"a": a, "kind": PAID_KIND.get(a, "average"), "paidNote": PAID_NOTE.get(a, "").replace("{date}", dates.get({"IL": "CHI"}.get(a, a), "")), "paidUrl": PAID_URL.get(a, ""), "postedNote": POSTED_NOTE.get(a, "")}
+        meta = {"a": a, "kind": PAID_KIND.get(a, "average"), "paidNote": PAID_NOTE.get(a, "").replace("{date}", dates.get({"IL": "CHI"}.get(a, a), "")) + dates.get((a, "first"), ""), "paidUrl": PAID_URL.get(a, ""), "postedNote": POSTED_NOTE.get(a, "")}
         if a in OWN:
             meta["own"] = OWN[a]
         (OUT / "f").mkdir(exist_ok=True)
@@ -643,7 +680,7 @@ def main():
         if statewide[a]:
             meta["statewide"] = statewide[a]
         dump(OUT / "d" / f"{a}.json", {**meta, "towns": [[t, x, y] for t, x, y, _ in towns[a]], "districts": ds})
-        summary.append({**s, "posted": np, "paid": na, "total": len(ds)})
+        summary.append({"n": name, "a": a, **averages[a], "posted": np, "paid": na, "total": len(ds)})
         index += [[d["n"], a, d["i"], d.get("t", ""), d.get("x"), d.get("y"), d.get("z", 0)] for d in ds]
     dump(OUT / "states.json", summary)
     chicago = next((d["i"] for d in D["IL"].values() if d["n"].startswith("Chicago Public Schools")), None)
