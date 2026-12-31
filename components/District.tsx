@@ -128,7 +128,7 @@ function Schedule({ sheet, d, role, f, adds, note }: { sheet: Sheet; d: Place; r
 const laneName = (n: string) => n.replace(/\bOR\b/g, "or").replace(/\+/g, " + ").replace(/\s+/g, " ").trim();
 
 function Chart({ sheet, lane, row, onRow }: { sheet: Sheet; lane: number; row: number; onRow: (r: number) => void }) {
-  const W = 860, H = 400, L = 72, R = 24, T = 20, B = 36;
+  const W = 860, H = 400, L = 92, R = 24, T = 20, B = 48;
   const n = sheet.r.length - 1;
   const { min, max, grid } = useMemo(() => {
     const all = sheet.l.flatMap(([, p]) => p.filter((x): x is number => x != null));
@@ -153,7 +153,7 @@ function Chart({ sheet, lane, row, onRow }: { sheet: Sheet; lane: number; row: n
     <section className="chart">
       <div><h2>Pay by {sheet.yrs ? "years taught" : "step"}</h2><p className="mute">{laneName(sheet.l[lane][0])}{sheet.l.length > 1 && ", with the other lanes behind it"}</p></div>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Line chart of pay by ${sheet.yrs ? "year" : "step"} for each education lane`} onPointerDown={pick}>
-        {grid.map((g) => <g key={g}><line x1={L} x2={W - R} y1={y(g)} y2={y(g)} className="grid" /><text x={L - 10} y={y(g) + 4} textAnchor="end">${g / 1000}k</text></g>)}
+        {grid.map((g) => <g key={g}><line x1={L} x2={W - R} y1={y(g)} y2={y(g)} className="grid" /><text x={L - 10} y={y(g)} dy="0.35em" textAnchor="end">${g / 1000}k</text></g>)}
         {sheet.r.map((t, i) => (i % every === 0 ? <text key={i} x={x(i)} y={H - 10} textAnchor="middle">{sheet.yrs && t === "0" ? "New" : t}</text> : null))}
         {sheet.l.map(([, p], i) => (i === lane ? null : <path key={i} d={line(p)} className="other" />))}
         <line x1={x(row)} x2={x(row)} y1={T} y2={H - B} className="now" />

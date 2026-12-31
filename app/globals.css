@@ -185,16 +185,17 @@ tbody tr[aria-selected=true]{background:var(--chip)}
 .sheet thead th:first-child{z-index:2}
 .sheet tbody tr,.sheet tbody tr:hover{cursor:default;background:none}
 .sheet tbody tr:last-child>*{border-bottom:0}
+.sheet:not(:has(thead th:nth-child(3))){max-width:480px}
 .sheet .on{color:var(--ink);font-weight:600}
 .sheet .here{background:#d5eff8;font-weight:600}
 .district .foot{margin:0;padding:10px 0 0}
 .line-grid{columns:2;column-gap:48px;padding-top:20px}
 .line-grid .lines{break-inside:avoid;padding-bottom:32px}
-.lines>div{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr) 76px;align-items:center;gap:12px;min-height:44px;font-size:14px}
-.lines.wide>div{grid-template-columns:minmax(0,260px) minmax(0,1fr) 76px}
+.lines>div{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr) 84px;align-items:center;gap:12px;min-height:44px;font-size:14px}
+.lines.wide>div{grid-template-columns:minmax(0,260px) minmax(0,1fr) 84px}
 .lines small{display:block;font-size:12px;line-height:16px;color:var(--mute)}
 .lines i{display:block;height:18px;border-radius:6px;background:#93cee8}
-.lines .num{text-align:right;font-weight:600}
+.lines .num{white-space:nowrap;text-align:right;font-weight:600}
 .lines .link{font-size:14px}
 .wide i{background:#d9d6d5}
 .wide .on i{background:#5aa7d1}
@@ -245,8 +246,10 @@ main{margin:0;padding:12px 0 24px;border-radius:20px 20px 0 0;gap:12px}
 .district h1{font-size:34px}
 .district .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
 .calc,.chart{padding:20px;border-radius:20px;min-width:0}
-.chart text{font-size:22px}
-.lines>div,.lines.wide>div{grid-template-columns:minmax(0,42%) minmax(0,1fr) 68px}
+.chart text{font-size:30px}
+.chart .main{stroke-width:5}
+.chart .other{stroke-width:3}
+.lines>div,.lines.wide>div{grid-template-columns:minmax(0,40%) minmax(0,1fr) 80px}
 .sheet{max-height:70dvh}
 .backlink{min-height:40px}
 .range-col{display:none}
