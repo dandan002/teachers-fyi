@@ -202,6 +202,10 @@ def points(steps):
 PAGES = {"https://www3.cde.ca.gov/ds-downloads/fd/cs/j902425.exe": "https://www.cde.ca.gov/ds/fd/cs/"}
 
 
+# Teacher unions compiled these two collections. Left out until their reuse terms are settled.
+UNION_COMPILED = {"MO", "CT"}
+
+
 def posted():
     """Best posted schedule for each (state, did, role)."""
     groups = defaultdict(lambda: defaultdict(list))
@@ -222,7 +226,7 @@ def posted():
             meta.setdefault(key, (r.get("county") or "", r["source_url"]))
 
     for r in rows(SRC / "official-2026-12/schedules.csv.gz"):
-        if not r["flag"]:
+        if not r["flag"] and r["state"] not in UNION_COMPILED:
             covers = [x for x in ("counselor", "librarian", "nurse") if r.get("covers_" + x) == "Y"]
             add(r, "state" if r["basis"] == "state collection" else "district", covers)
     for r in rows(SRC / "district-schedules/district-schedules.csv"):

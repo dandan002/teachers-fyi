@@ -26,4 +26,4 @@ npm run build      # static site in out/
 
 ## Sources
 
-State education agencies, district salary schedules, teacher unions in Connecticut and Missouri, NEA state averages, and NCES for locations. County and state shapes come from [us-atlas](https://github.com/topojson/us-atlas). Inter and Inter Tight are under the [Open Font License](app/fonts/OFL.txt).
+State education agencies, district salary schedules, NEA state averages, and NCES for locations. County and state shapes come from [us-atlas](https://github.com/topojson/us-atlas). Statewide schedule collections compiled by teacher unions in Connecticut and Missouri are left out until their reuse terms are settled. Inter and Inter Tight are under the [Open Font License](app/fonts/OFL.txt).
