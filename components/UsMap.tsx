@@ -24,12 +24,12 @@ const k = (v: number) => Math.round(v / 1000) + "k";
 
 /** figures: pay for one role, by place id, only where there is some. Without it, every state shows its teacher average. */
 function UsMap({ states, metric, min, figures, onPick }: { states: StateRow[]; metric: "avg" | "st"; min: number; figures?: Record<string, Figure>; onPick: (id: string) => void }) {
-  const fill = (s: StateRow) => (figures ? (figures[s.a] ? RAMP[2] : "#fff") : s[metric] >= min ? RAMP[shade(s[metric], metric)] : "#fff");
-  const say = (s: StateRow) => (figures ? (figures[s.a] ? `${figures[s.a].name}, ${usd(figures[s.a].pay)}` : `${s.n}, no figure for this role`) : `${s.n}, ${usd(s[metric])}`);
+  const fill = (s: StateRow) => (figures ? (figures[s.a] ? RAMP[2] : "#fff") : s[metric] && s[metric].v >= min ? RAMP[shade(s[metric].v, metric)] : "#fff");
+  const say = (s: StateRow) => (figures ? (figures[s.a] ? `${figures[s.a].name}, ${usd(figures[s.a].pay)}` : `${s.n}, no figure for this role`) : s[metric] ? `${s.n}, ${usd(s[metric].v)}` : `${s.n}, no ${metric === "avg" ? "average" : "starting pay"} yet`);
   return (
     <svg viewBox="-20 0 1090 620" className="map-svg" role="group" aria-label="Map of teacher pay by state">
       {states.map((s) => (
-        <path key={s.a} className={figures && !figures[s.a] ? "st none" : "st"} d={SHAPES.get(s.n)?.d} fill={fill(s)} role="button" tabIndex={0} aria-label={say(s)}
+        <path key={s.a} className={(figures ? figures[s.a] : s[metric]) ? "st" : "st none"} d={SHAPES.get(s.n)?.d} fill={fill(s)} role="button" tabIndex={0} aria-label={say(s)}
           onClick={() => onPick(s.a)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(s.a); } }}>
           <title>{say(s)}</title>
         </path>
@@ -40,7 +40,7 @@ function UsMap({ states, metric, min, figures, onPick }: { states: StateRow[]; m
         const [dx, dy] = NUDGE[s.a] ?? [0, 0];
         return (
           <g key={s.a} className="st-label" transform={`translate(${(c[0] + dx).toFixed(1)},${(c[1] + dy).toFixed(1)})`}>
-            <text y={-1} fontWeight={600}>{s.a}</text><text y={13}>{figures ? kay(figures[s.a].pay) : k(s[metric])}</text>
+            <text y={-1} fontWeight={600}>{s.a}</text>{(figures || s[metric]) && <text y={13}>{figures ? kay(figures[s.a].pay) : k(s[metric]!.v)}</text>}
           </g>
         );
       })}
@@ -58,7 +58,7 @@ function UsMap({ states, metric, min, figures, onPick }: { states: StateRow[]; m
         const s = states.find((x) => x.a === a);
         return s && (
           <g key={a} className="st" onClick={() => onPick(a)} aria-hidden="true" transform={`translate(972,${120 + j * 33})`}>
-            <rect width="82" height="27" rx="13.5" fill={fill(s)} stroke={fill(s) === "#fff" ? "#d9d6d5" : "none"} /><text x="41" y="18" className="tiny">{a} {k(s[metric])}</text>
+            <rect width="82" height="27" rx="13.5" fill={fill(s)} stroke={fill(s) === "#fff" ? "#d9d6d5" : "none"} /><text x="41" y="18" className="tiny">{a}{s[metric] && ` ${k(s[metric].v)}`}</text>
           </g>
         );
       })}

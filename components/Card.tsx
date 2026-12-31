@@ -62,12 +62,11 @@ export const DistrictCard = forwardRef<HTMLDivElement, { d: District; f: Filters
   },
 );
 
-export function StateCard({ s, metric, onClose }: { s: StateRow; metric: "avg" | "st"; onClose: () => void }) {
+export function StateCard({ s, onClose }: { s: StateRow; onClose: () => void }) {
   return (
     <div className="card">
       <button type="button" className="card-x" aria-label="Close" onClick={onClose}><Close /></button>
-      <div className="card-text"><h2>{s.n}</h2><p className="mute">No district figures yet</p></div>
-      <Bars bars={[{ v: s.st, t: "Starting", on: metric === "st" }, { v: s.avg, t: "Average", on: metric === "avg" }]} />
+      <div className="card-text"><h2>{s.n}</h2><p className="mute">No pay figures here yet</p></div>
     </div>
   );
 }
