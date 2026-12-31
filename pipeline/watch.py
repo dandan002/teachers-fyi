@@ -1,0 +1,95 @@
+"""Watches every other state source: averages, schedules and state minimums that have no automatic loader.
+
+    python3 -m pipeline.watch            what changed since the last look
+    python3 -m pipeline.watch --quiet    remember today's state without listing first looks
+
+Asks for headers and pages only. Obeys robots.txt and never tries a refusal another way.
+"""
+import argparse, json, re, sys, urllib.parse
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+
+from . import medians
+from .common import DATA, Refused, links, mark, text
+from .places import ALL
+
+SOURCES = DATA / "sources/source-registry.jsonl"
+SEEN = DATA / "sources/watched.json"
+AUTOMATIC = {m.SOURCE for m in (*ALL.values(), *medians.ALL.values())} | {"nj-csg17", "nj-csg18"}
+
+
+def registry():
+    rows = [json.loads(x) for x in SOURCES.read_text().splitlines() if x.strip()]
+    return [r for r in rows if r["scope"] == "state" and r["status"].startswith("loaded") and r["id"] not in AUTOMATIC]
+
+
+def see(r):
+    """{file: fingerprint, page: matching links}, or why not."""
+    out, bad = {}, []
+    if r["file_url"]:
+        try:
+            u = r["file_url"]
+            if "/resource/" in u or "/api/views/" in u:
+                p = urllib.parse.urlparse(u)
+                sid = re.search(r"\w{4}-\w{4}", p.path)[0]
+                out["file"] = str(json.loads(text(f"https://{p.netloc}/api/views/{sid}.json"))["rowsUpdatedAt"])
+            else:
+                out["file"] = mark(u)
+        except Refused as e:
+            bad.append(f"file: refused ({e})")
+        except Exception as e:
+            bad.append(f"file: {type(e).__name__} {getattr(e, 'code', '')}".strip())
+    if r["link_pattern"]:
+        try:
+            out["page"] = sorted(u for u in links(r["page_url"]) if re.search(r["link_pattern"], u, re.I))
+        except Refused as e:
+            bad.append(f"page: refused ({e})")
+        except Exception as e:
+            bad.append(f"page: {type(e).__name__} {getattr(e, 'code', '')}".strip())
+    return out, bad
+
+
+def news(r, now, was, bad, today=None):
+    today = today or date.today().isoformat()
+    say = []
+    if "file" in now and "file" in was and now["file"] != was["file"]:
+        say.append("the file changed")
+    say += [f"new link {u}" for u in sorted(set(now.get("page", [])) - set(was.get("page", now.get("page", []))))]
+    due = r.get("next_expected")
+    monthly = today[8:10] <= "07"            # reminders come once a month, not every week
+    if monthly and due and due <= today[:len(due)] and not say:
+        say.append(f"a new file was expected by {due}; look at {r['page_url']}")
+    elif monthly and not (r["file_url"] or r["link_pattern"]):
+        say.append(f"can't be watched automatically; look at {r['page_url']}")
+    lost = [b for b in bad if b not in was.get("bad", [])]      # say so once, not every week
+    return say, lost
+
+
+def main(argv=None):
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument("--quiet", action="store_true")
+    o = a.parse_args(argv)
+    seen = json.loads(SEEN.read_text()) if SEEN.exists() else {}
+    hosts = defaultdict(list)                # one request at a time to each site
+    for r in registry():
+        hosts[urllib.parse.urlparse(r["file_url"] or r["page_url"]).netloc].append(r)
+    with ThreadPoolExecutor(8) as ex:
+        results = [x for part in ex.map(lambda rs: [(r, *see(r)) for r in rs], hosts.values()) for x in part]
+    changed = 0
+    for r, now, bad in sorted(results, key=lambda x: x[0]["id"]):
+        say, lost = news(r, now, seen.get(r["id"], {}), bad)
+        if (say or lost) and not o.quiet:
+            changed += bool(say)
+            print(f"- **{r['id']}** ({r['title']}, {r['newest_year']} in use): " + "; ".join(say + lost))
+        # Keep the last good answer, so a site that is down one week isn't "new" the next.
+        seen[r["id"]] = {**seen.get(r["id"], {}), **now, "bad": bad}
+    tmp = SEEN.with_name(".watched.new")
+    tmp.write_text(json.dumps(seen, indent=1) + "\n")
+    tmp.replace(SEEN)
+    print(f"Watched {len(results)} sources, {changed} with something new.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
