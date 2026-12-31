@@ -65,7 +65,7 @@ export default function StateMap({ name, counties, districts, view, focus, selec
 
   useEffect(() => {
     if (!size || !svg.current) return;
-    const z = zoom<SVGSVGElement, unknown>().scaleExtent([1, 40]).translateExtent([[-80, -80], [size[0] + 80, size[1] + 80]])
+    const z = zoom<SVGSVGElement, unknown>().scaleExtent([1, 40]).translateExtent([[-80, -80], [size[0] + 80, size[1] + 260]])
       .on("zoom", (e) => setT(e.transform));
     zoomer.current = z;
     const s = select(svg.current);
@@ -94,6 +94,16 @@ export default function StateMap({ name, counties, districts, view, focus, selec
     // Only a new place or a new size moves the map; other filters leave it where it is.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base, focus]);
+
+  // Keep the chosen district clear of the card that opens over the map.
+  useEffect(() => {
+    const p = base?.at.get(selected);
+    if (!p || !size || !svg.current || !zoomer.current || !cardHeight) return;
+    const under = t.applyY(p[1]) - (size[1] - cardHeight - 24);
+    if (under > 0) select(svg.current).transition().duration(250).call(zoomer.current.translateBy, 0, -under / t.k);
+    // Only when a card opens: dragging the map afterwards is up to the reader.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, cardHeight, base]);
 
   const marks = useMemo(() => {
     if (!base || !size) return null;

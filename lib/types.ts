@@ -1,16 +1,21 @@
-/** Posted schedule pay: new, 5, 10, 20 years and the top step. */
+/** Posted schedule pay at each of YEARS (lib/pay.ts), then the top step. */
 export type Steps = (number | null)[];
 export type Posted = {
   y: string; // school year
   b: Steps; // bachelor's
+  b30?: Steps; // bachelor's and 30 credits
   m?: Steps; // master's
+  m30?: Steps; // master's and 30 credits
+  s?: Steps; // specialist
+  d?: Steps; // doctorate
   u: string; // source link
   f?: string; // s: years read off step order, l: bachelor's lane is a best guess
 };
 /** One paid figure: [pay, staff counted, 25th percentile, 75th percentile]. */
 export type PaidCell = [number, number | null, number?, number?];
 export type Band = "All" | "0" | "1-5" | "6-10" | "11-20" | "21-30" | "31+";
-export type PaidDegree = "a" | "b" | "m";
+export type Degree = "b" | "b30" | "m" | "m30" | "s" | "d";
+export type PaidDegree = "a" | "b" | "m" | "s" | "d";
 export type PaidRole = Partial<Record<PaidDegree, Partial<Record<Band, PaidCell>>>>;
 export type StaffRole = "teacher" | "counselor" | "librarian" | "nurse";
 
@@ -48,9 +53,9 @@ export type Filters = {
   district: string;
   school: string;
   role: Role;
-  degree: "" | "b" | "m";
+  degree: "" | Degree;
   min: number;
-  exp: number; // -1 is everyone (paid only), 0..4 follow STEPS
+  exp: number; // years taught; -1 is everyone (paid only), 99 the top step
   kind: "" | "posted" | "paid"; // "" lets the state decide
   metric: "avg" | "st"; // national map
 };

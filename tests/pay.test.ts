@@ -6,20 +6,20 @@ import type { District, StateData } from "@/lib/types";
 
 const load = (s: string): StateData => JSON.parse(readFileSync(`public/data/d/${s}.json`, "utf8"));
 const states: { a: string }[] = JSON.parse(readFileSync("public/data/states.json", "utf8"));
-const p = { y: "2026-27", b: [50, 55, 60, 65, 70].map((n) => n * 1000), u: "x" };
+const p = { y: "2026-27", b: [50, 53, 55, 58, 60, 62, 65, 66, 67, 70].map((n) => n * 1000), u: "x" };
 
 test("a missing master's lane falls back to bachelor's and says so", () => {
-  expect(postedFigure(p, 2, "m")).toMatchObject({ pay: 60000, guess: true });
-  expect(postedFigure({ ...p, m: [52, 57, 62, 67, 72].map((n) => n * 1000) }, 2, "m")).toMatchObject({ pay: 62000, guess: false });
+  expect(postedFigure(p, 10, "m")).toMatchObject({ pay: 60000, guess: true });
+  expect(postedFigure({ ...p, m: [52, 55, 57, 60, 62, 64, 67, 68, 69, 72].map((n) => n * 1000) }, 10, "m")).toMatchObject({ pay: 62000, guess: false });
 });
 test("missing steps stay missing", () => {
-  expect(postedFigure({ ...p, b: [50000, null, null, null, 70000] }, 2, "")).toBeNull();
+  expect(postedFigure({ ...p, b: [50000, ...Array(8).fill(null), 70000] }, 10, "")).toBeNull();
 });
 test("years read off step order are marked, first and top are not", () => {
   const s = { ...p, f: "s" };
-  expect(postedFigure(s, 2, "")!.guess).toBe(true);
+  expect(postedFigure(s, 10, "")!.guess).toBe(true);
   expect(postedFigure(s, 0, "")!.guess).toBe(false);
-  expect(postedFigure(s, 4, "")!.guess).toBe(false);
+  expect(postedFigure(s, 99, "")!.guess).toBe(false);
 });
 test("a lone librarian still counts", () => {
   const d: District = { i: "1", n: "A", ay: "2025-26", a: { librarian: { a: { All: [61000, 1] } } } };
@@ -40,7 +40,7 @@ test("one list never mixes posted and paid", () => {
 test("filters survive the address bar, and junk in it is ignored", () => {
   const f = { ...DEFAULTS, loc: "TX", near: "Dallas", role: "sped" as const, exp: -1, min: 69000 };
   expect(fromQuery(toQuery(f, "hi"), ["TX"])).toEqual({ f, q: "hi" });
-  expect(fromQuery("?loc=zz&role=toString&exp=9&min=-4&kind=x", ["TX"]).f).toEqual(DEFAULTS);
+  expect(fromQuery("?loc=zz&role=toString&exp=77&min=-4&kind=x", ["TX"]).f).toEqual(DEFAULTS);
 });
 test("year ranges", () => {
   expect(yearRange(["2025-26", "2023-24", "2025-26"])).toBe("2023–24 to 2025–26");
@@ -54,15 +54,16 @@ test("the shipped data holds sensible pay, a source for every figure, and no ext
       if (d.a) expect(s.paidUrl, a).toMatch(/^https?:/);
       for (const r of Object.values(d.p ?? {})) {
         expect(r.u, d.n).toMatch(/^https?:/);
-        for (const n of [...r.b, ...(r.m ?? [])]) if (n != null) expect(n >= 25000 && n <= 260000, d.n).toBe(true);
+        for (const n of [r.b, r.b30, r.m, r.m30, r.s, r.d].flatMap((x) => x ?? [])) if (n != null) expect(n >= 25000 && n <= 260000, d.n).toBe(true);
       }
     }
   }
 });
 test("years a state doesn't publish fall to the closest it does", () => {
-  expect(nearest(2, [true, false, false, false, true])).toBe(0);
-  expect(nearest(0, [false, true, true, true, true])).toBe(1);
-  expect(nearest(2, [false, false, false, false, false])).toBe(-1);
+  const y = [0, 5, 10, 20, 99];
+  expect(nearest(10, y, [true, false, false, false, true])).toBe(0);
+  expect(nearest(0, y, [false, true, true, true, true])).toBe(5);
+  expect(nearest(10, y, [false, false, false, false, false])).toBe(-1);
   for (const { a } of states) {
     const s = load(a);
     if (s.districts.length) expect(view(s, { ...DEFAULTS, loc: a }).hits.length, a).toBeGreaterThan(0);
@@ -74,4 +75,17 @@ test("a big tie at the bottom is not the top third", () => {
   const m = thirdOf([6, 5, 4, 3, 2, 1]);
   expect([6, 5, 4, 3, 2, 1].map(m)).toEqual([2, 2, 1, 1, 0, 0]);
   expect(thirdOf([5])(5)).toBe(1);
+});
+test("a level with no lane shows the closest one below, marked", () => {
+  const m = p.b.map((n) => n + 2000);
+  expect(postedFigure({ ...p, m }, 0, "d")).toMatchObject({ pay: 52000, guess: true, degree: "m" });
+  expect(postedFigure({ ...p, m, d: p.b.map((n) => n + 5000) }, 0, "d")).toMatchObject({ pay: 55000, guess: false });
+});
+test("every lane has one figure per step, and never falls", () => {
+  for (const { a } of states) for (const d of load(a).districts) for (const r of Object.values(d.p ?? {}))
+    for (const v of [r.b, r.b30, r.m, r.m30, r.s, r.d]) if (v) {
+      const known = v.filter((n) => n != null);
+      expect(v.length, d.n).toBe(10);
+      expect(known, d.n).toEqual([...known].sort((x, y) => x - y));
+    }
 });

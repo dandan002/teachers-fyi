@@ -1,6 +1,6 @@
 "use client";
 import { forwardRef } from "react";
-import { ALL_BANDS, BANDS, kay, postedFigure, RAMP, staffRole, usd, yearText, type View } from "@/lib/pay";
+import { BANDS, bandOf, bandText, DEGREES, kay, paidCells, postedFigure, postedLane, RAMP, staffRole, STEPS, stepText, usd, yearText, type View } from "@/lib/pay";
 import type { District, Filters, StateData, StateRow } from "@/lib/types";
 import { Close } from "./Icons";
 
@@ -25,17 +25,19 @@ export const DistrictCard = forwardRef<HTMLDivElement, { d: District; f: Filters
     const role = staffRole(f.role);
     const posted = d.p?.[role], paid = d.a?.[role];
     const who = role === "teacher" ? "Teachers" : { counselor: "Counselors", librarian: "Librarians", nurse: "Nurses" }[role];
-    const cells = paid && (paid[f.degree || "a"] ?? (paid.b || paid.m ? undefined : paid.a));
+    const cells = paid && paidCells(paid, f.degree)?.cells;
     const all = paid?.a?.All;
     let bars: Bar[] = [], year = "", also = "", note = "", href = "";
     if (view.kind === "posted" && posted) {
-      const steps = f.degree === "m" && posted.m ? posted.m : posted.b;
-      bars = steps.map((v, i) => ({ v, t: ["New", "5 yr", "10 yr", "20 yr", "Top"][i], on: i === view.exp }));
-      year = `${yearText(posted.y)} ${steps === posted.m ? "master's" : "bachelor's"} schedule`;
+      const lane = postedLane(posted, f.degree);
+      const show = [0, 5, 10, 20, STEPS[STEPS.length - 1]];
+      if (!show.includes(view.exp)) show.splice(show.findIndex((y) => y > view.exp), 0, view.exp);
+      bars = show.map((y) => ({ v: lane.found[STEPS.indexOf(y)], t: stepText(y) + (y && y < 99 ? " yr" : ""), on: y === view.exp }));
+      year = `${yearText(posted.y)} schedule, ${DEGREES[lane.degree].toLowerCase()}`;
       href = posted.u;
       if (all) also = `${who} here were paid ${usd(all[0])}${state.kind === "median" ? " at the median" : " on average"} in ${yearText(d.ay ?? "")}.`;
     } else if (view.kind === "paid" && cells) {
-      bars = ALL_BANDS.filter((b) => cells[b]).map((b) => ({ v: cells[b]![0], t: b === "0" ? "New" : b.replace("-", "–"), on: b === BANDS[view.exp] }));
+      bars = BANDS.filter((b) => cells[b]).map((b) => ({ v: cells[b]![0], t: bandText(b), on: b === bandOf(view.exp) }));
       if (bars.length < 2) bars = [];
       year = `${state.kind === "median" ? "Median" : "Average"} paid in ${yearText(d.ay ?? "")}`;
       href = state.paidUrl;

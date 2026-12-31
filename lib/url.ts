@@ -1,5 +1,5 @@
-import { DEFAULTS, ROLES } from "./pay";
-import type { Filters, Role } from "./types";
+import { DEFAULTS, DEGREES, ROLES, TOP } from "./pay";
+import type { Degree, Filters, Role } from "./types";
 
 /** Filters live in the address bar, so any view can be shared. */
 export function toQuery(f: Filters, q = ""): string {
@@ -22,13 +22,13 @@ export function fromQuery(search: string, states: string[]): { f: Filters; q: st
   const role = text("role");
   if (Object.hasOwn(ROLES, role)) f.role = role as Role;
   const degree = text("degree");
-  if (degree === "b" || degree === "m") f.degree = degree;
+  if (Object.hasOwn(DEGREES, degree)) f.degree = degree as Degree;
   const kind = text("kind");
   if (kind === "posted" || kind === "paid") f.kind = kind;
   if (text("metric") === "st") f.metric = "st";
   const min = Number(text("min"));
   if (min > 0 && min < 1e6) f.min = Math.round(min);
   const exp = p.has("exp") ? Number(text("exp")) : DEFAULTS.exp;
-  if (Number.isInteger(exp) && exp >= -1 && exp <= 4) f.exp = exp;
+  if (Number.isInteger(exp) && ((exp >= -1 && exp <= 60) || exp === TOP)) f.exp = exp;
   return { f, q: (p.get("q") ?? "").slice(0, 300) };
 }

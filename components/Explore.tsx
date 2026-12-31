@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import stateRows from "@/public/data/states.json";
 import { ask, flat } from "@/lib/ask";
 import { loadCounties, loadIndex, loadSchools, loadState, type Counties } from "@/lib/load";
-import { BANDS, bandWords, DEFAULTS, postedFigure, RAMP, ROLES, staffRole, STEP_WORDS, STEPS, THIRDS, usd, view as build, yearRange, yearText } from "@/lib/pay";
+import { BAND_YEARS, bandOf, BANDS, bandText, bandWords, DEFAULTS, DEGREES, postedFigure, RAMP, ROLES, staffRole, STEPS, stepText, stepWords, THIRDS, usd, view as build, yearRange, yearText } from "@/lib/pay";
 import type { FilterKey, Filters, PlaceIndex, Role, SchoolRow, StateData, StateRow } from "@/lib/types";
 import { fromQuery, toQuery } from "@/lib/url";
 import { DistrictCard, StateCard } from "./Card";
@@ -191,7 +191,7 @@ export default function Explore() {
           <Finder label="Place" value={place} ringed={said.includes("loc")} placeholder="State, city, county or district" find={findPlace} onOpen={wantIndex} onPick={pickPlace} />
           <Pick label="Role" ring={ring("role")} value={f.role} onChange={(x) => change({ role: x as Role })} options={Object.entries(ROLES)} />
           <Finder label="School" value={f.school || "Any"} ringed={said.includes("school")} disabled={us} placeholder="School name" find={findSchool} onOpen={wantSchools} onPick={pickSchool} />
-          <Pick label="Degree" ring={ring("degree")} value={f.degree} onChange={(x) => change({ degree: x as Filters["degree"] })} options={[["", "Any"], ["b", "Bachelor's"], ["m", "Master's"]]} />
+          <Pick label="Education" ring={ring("degree")} value={f.degree} onChange={(x) => change({ degree: x as Filters["degree"] })} options={[["", "Any"], ...Object.entries(DEGREES)]} />
           <Pick label="Pays at least" ring={ring("min")} value={String(f.min)} onChange={(x) => change({ min: Number(x) })} options={[["0", "Any"], ...amounts.map((n) => [String(n), usd(n)] as [string, string])]} />
           <span className="gap" />
           {us ? (
@@ -203,9 +203,12 @@ export default function Explore() {
             <div className="years">
               <span>Years taught</span>
               <div className={"seg" + ring("exp")} role="group" aria-label="Years taught">
-                {v?.kind === "paid" ? [-1, 0, 1, 2, 3, 4].map((i) => (
-                  <button key={i} type="button" aria-pressed={i === v.exp} disabled={i >= 0 && !v.offers.bands[i]} onClick={() => change({ exp: i })}>{i < 0 ? "All" : i ? BANDS[i].replace("-", "–") : "New"}</button>
-                )) : STEPS.map((t, i) => <button key={t} type="button" aria-pressed={i === (v?.exp ?? f.exp)} disabled={!!v && !v.offers.steps[i]} onClick={() => change({ exp: i })}>{t}</button>)}
+                {v?.kind === "paid" ? (
+                  <>
+                    <button type="button" aria-pressed={v.exp < 0} onClick={() => change({ exp: -1 })}>All</button>
+                    {BANDS.map((b, i) => <button key={b} type="button" aria-pressed={v.exp >= 0 && bandOf(v.exp) === b} disabled={!v.offers.bands[i]} onClick={() => change({ exp: BAND_YEARS[i] })}>{bandText(b)}</button>)}
+                  </>
+                ) : STEPS.map((y, i) => <button key={y} type="button" aria-pressed={y === (v?.exp ?? f.exp)} disabled={!!v && !v.offers.steps[i]} onClick={() => change({ exp: y })}>{stepText(y)}</button>)}
               </div>
             </div>
           )}
@@ -231,11 +234,11 @@ export default function Explore() {
               )}
             </div>
             {sw && swPay && v && (
-              <a className="statewide" href={sw.u} target="_blank" rel="noreferrer"><span>{sw.n}<small>{yearText(sw.y)}, {STEP_WORDS[v.exp].toLowerCase()}</small></span><b className="num">{swPay.guess ? "≈ " : ""}{usd(swPay.pay)}</b></a>
+              <a className="statewide" href={sw.u} target="_blank" rel="noreferrer"><span>{sw.n}<small>{yearText(sw.y)}, {stepWords(v.exp).toLowerCase()}</small></span><b className="num">{swPay.guess ? "≈ " : ""}{usd(swPay.pay)}</b></a>
             )}
             {empty ? <p className="empty">{empty}</p> : rows.length > 0 && (
               <Results rows={rows} selected={selected} onPick={pickRow}
-                columns={us ? ["State", f.metric === "avg" ? "Average" : "Starting", "Starting to average"] : ["District", v!.kind === "posted" ? STEP_WORDS[v!.exp] : bandWords(v!.exp < 0 ? "All" : BANDS[v!.exp]), wide]} />
+                columns={us ? ["State", f.metric === "avg" ? "Average" : "Starting", "Starting to average"] : ["District", v!.kind === "posted" ? stepWords(v!.exp) : bandWords(bandOf(v!.exp)), wide]} />
             )}
             <Foot f={f} state={state} v={v} us={us} />
           </section>
@@ -259,13 +262,13 @@ function Foot({ f, state, v, us }: { f: Filters; state: StateData | null; v: Ret
   if (v.kind === "posted") {
     out.push("What the schedule says, before stipends.");
     if (f.role === "sped" || f.role === "biling") out.push("These teachers are on the teacher schedule, and many districts add a stipend.");
-    if (guess) out.push(f.degree === "m" ? "≈ means no master's figure, so this is the bachelor's rate, or years counted from step order." : "≈ means years counted from step order, or the closest lane to a bachelor's.");
-    if (v.offers.posted && !v.offers.steps[2] && !state.postedNote) out.push("Its source lists only some years, so the rest are off.");
+    if (guess) out.push(f.degree && f.degree !== "b" ? "≈ means the schedule has no lane for this education, so it shows the closest one below, or years counted from step order." : "≈ means years counted from step order, or the closest lane to a bachelor's.");
+    if (v.offers.posted && !v.offers.steps[STEPS.indexOf(10)] && !state.postedNote) out.push("Its source lists only some years, so the rest are off.");
     if (state.postedNote) out.push(state.postedNote);
   } else {
     out.push(`${state.kind === "median" ? "Median" : "Average"} of what staff were paid.`);
     if (f.role === "sped" || f.role === "biling") out.push("Covers all teachers.");
-    if (guess) out.push("≈ covers all degrees, because this state doesn't split them.");
+    if (guess) out.push(v.offers.degrees ? "≈ leaves out extra credits, which paid figures don't split." : "≈ covers all education levels, because this state doesn't split them.");
     if (!v.offers.bands.some(Boolean)) out.push("This state doesn't split pay by years taught.");
     if (state.paidNote) out.push(state.paidNote);
   }

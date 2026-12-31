@@ -1,19 +1,39 @@
-import type { Band, District, Filters, PaidCell, PaidDegree, PaidRole, Posted, Role, StaffRole, StateData } from "./types";
+import type { Band, Degree, District, Filters, PaidCell, PaidDegree, PaidRole, Posted, Role, StaffRole, StateData } from "./types";
 
 export const DEFAULTS: Filters = {
-  loc: "us", near: "", county: "", district: "", school: "", role: "teacher", degree: "", min: 0, exp: 2, kind: "", metric: "avg",
+  loc: "us", near: "", county: "", district: "", school: "", role: "teacher", degree: "", min: 0, exp: 10, kind: "", metric: "avg",
 };
 
 export const ROLES: Record<Role, string> = {
   teacher: "Teacher", sped: "Special ed teacher", biling: "Bilingual teacher", counselor: "Counselor", librarian: "Librarian", nurse: "Nurse",
 };
 
-export const STEPS = ["New", "5", "10", "20", "Top"];
-export const STEP_WORDS = ["Starting", "5 years", "10 years", "20 years", "Top step"];
-/** The years-taught buttons, matched to the bands states report. */
-export const BANDS: Band[] = ["0", "1-5", "6-10", "11-20", "31+"];
-export const ALL_BANDS: Band[] = ["0", "1-5", "6-10", "11-20", "21-30", "31+"];
-export const bandWords = (b: Band) => (b === "All" ? "All years" : b === "0" ? "New" : `${b.replace("-", "–")} years`);
+/** Lowest to highest, as schedules stack them. */
+export const DEGREES: Record<Degree, string> = {
+  b: "Bachelor's", b30: "Bachelor's + 30 credits", m: "Master's", m30: "Master's + 30 credits", s: "Specialist", d: "Doctorate",
+};
+const LADDER = Object.keys(DEGREES) as Degree[];
+
+export const TOP = 99;
+/** Years the posted schedules are read at. Matches YEARS in scripts/build_data.py. */
+export const STEPS = [0, 3, 5, 8, 10, 15, 20, 25, 30, TOP];
+export const stepText = (y: number) => (y === 0 ? "New" : y === TOP ? "Top" : String(y));
+export const stepWords = (y: number) => (y === 0 ? "Starting" : y === TOP ? "Top step" : `${y} years`);
+/** The bands states report paid figures in, and a year inside each. */
+export const BANDS: Band[] = ["0", "1-5", "6-10", "11-20", "21-30", "31+"];
+export const BAND_YEARS = [0, 3, 10, 15, 25, TOP];
+export const bandOf = (y: number): Band => (y < 0 ? "All" : BANDS[y === 0 ? 0 : y <= 5 ? 1 : y <= 10 ? 2 : y <= 20 ? 3 : y <= 30 ? 4 : 5]);
+export const bandText = (b: Band) => (b === "0" ? "New" : b.replace("-", "–"));
+export const bandWords = (b: Band) => (b === "All" ? "All years" : b === "0" ? "New" : `${bandText(b)} years`);
+
+/** The level asked for, or the closest one below it that has figures. */
+function ladder<T>(want: Degree, get: (d: Degree) => T | undefined): { found: T; exact: boolean; degree: Degree } | null {
+  for (let i = LADDER.indexOf(want); i >= 0; i--) {
+    const found = get(LADDER[i]);
+    if (found) return { found, exact: LADDER[i] === want, degree: LADDER[i] };
+  }
+  return null;
+}
 
 export const RAMP = ["#d5eff8", "#b3e0f1", "#93cee8", "#77bbdd", "#5aa7d1"];
 export const CUTS = { avg: [60000, 66000, 74000, 86000], st: [43000, 46000, 49000, 54000] };
@@ -32,35 +52,45 @@ export type Figure = {
   lo: number | null;
   hi: number | null;
   year: string;
+  degree?: Degree; // the lane a posted figure came from
   staff?: number | null;
 };
 
+export function postedLane(p: Posted, degree: Filters["degree"]) {
+  return ladder(degree || "b", (d) => p[d])!;
+}
 export function postedFigure(p: Posted | undefined, exp: number, degree: Filters["degree"]): Figure | null {
   if (!p) return null;
-  const steps = degree === "m" && p.m ? p.m : p.b;
-  const pay = steps[Math.max(exp, 0)];
+  const lane = postedLane(p, degree), steps = lane.found;
+  const at = Math.max(STEPS.indexOf(exp), 0), pay = steps[at];
   if (pay == null) return null;
-  const middle = exp > 0 && exp < 4;
   const f = p.f ?? "";
-  const guess = (degree === "m" && !p.m) || (steps === p.b && f.includes("l")) || (middle && f.includes("s"));
-  return { pay, guess, lo: steps[0], hi: steps[4], year: p.y };
+  const middle = at > 0 && at < STEPS.length - 1;
+  const guess = !lane.exact || (lane.degree === "b" && f.includes("l")) || (middle && f.includes("s"));
+  return { pay, guess, lo: steps[0], hi: steps[STEPS.length - 1], year: p.y, degree: lane.degree };
 }
 
+/** Paid figures for a level of education. Only posted schedules split out credits. */
+export function paidCells(r: PaidRole, degree: Filters["degree"]) {
+  if (!degree) return r.a && { cells: r.a, exact: true };
+  if (!hasDegrees(r)) return r.a && { cells: r.a, exact: false };
+  const same: Partial<Record<Degree, PaidDegree>> = { b30: "b", m30: "m" };
+  const cells = r[same[degree] ?? (degree as PaidDegree)];
+  return cells && { cells, exact: !same[degree] };
+}
 export function paidFigure(d: District, role: StaffRole, exp: number, degree: Filters["degree"]): Figure | null {
   const r = d.a?.[role];
-  if (!r) return null;
-  const want: PaidDegree = degree || "a";
-  const cells = r[want] ?? (hasDegrees(r) ? undefined : r.a);
-  const cell: PaidCell | undefined = cells?.[exp < 0 ? "All" : BANDS[exp]];
-  if (!cells || !cell) return null;
+  const got = r && paidCells(r, degree);
+  const cell: PaidCell | undefined = got?.cells[bandOf(exp)];
+  if (!got || !cell) return null;
   let [lo, hi]: (number | null)[] = [cell[2] ?? null, cell[3] ?? null];
   if (lo == null) {
-    const all = ALL_BANDS.flatMap((b) => cells[b]?.[0] ?? []);
+    const all = BANDS.flatMap((b) => got.cells[b]?.[0] ?? []);
     if (all.length > 1) [lo, hi] = [Math.min(...all), Math.max(...all)];
   }
-  return { pay: cell[0], guess: cells !== r[want], lo, hi, year: d.ay ?? "", staff: cell[1] };
+  return { pay: cell[0], guess: !got.exact, lo, hi, year: d.ay ?? "", staff: cell[1] };
 }
-const hasDegrees = (r: PaidRole) => !!(r.b || r.m);
+const hasDegrees = (r: PaidRole) => !!(r.b || r.m || r.s || r.d);
 
 /** What one state can answer for a role, so the filters only offer what exists. */
 export type Offers = {
@@ -92,10 +122,9 @@ export function offers(s: StateData, role: Role): Offers {
 }
 
 /** The chosen years if this list has them, else the closest it does have. */
-export function nearest(exp: number, has: boolean[]): number {
-  if (exp >= 0 && has[exp]) return exp;
+export function nearest(exp: number, years: number[], has: boolean[]): number {
   const from = Math.max(exp, 0);
-  const open = has.flatMap((ok, i) => (ok ? [i] : []));
+  const open = years.filter((_, i) => has[i]);
   return open.sort((a, b) => Math.abs(a - from) - Math.abs(b - from) || a - b)[0] ?? -1;
 }
 
@@ -147,7 +176,8 @@ export function view(s: StateData, f: Filters): View {
   const o = offers(s, f.role);
   const kind = pickKind(f, o);
   const role = staffRole(f.role);
-  const exp = kind === "posted" ? nearest(f.exp, o.steps) : f.exp < 0 ? -1 : nearest(f.exp, o.bands);
+  const exp = kind === "posted" ? nearest(f.exp, STEPS, o.steps)
+    : f.exp < 0 ? -1 : o.bands[BANDS.indexOf(bandOf(f.exp))] ? f.exp : nearest(f.exp, BAND_YEARS, o.bands);
   let place = s.districts;
   if (f.district) place = place.filter((d) => d.i === f.district);
   else if (f.near) {

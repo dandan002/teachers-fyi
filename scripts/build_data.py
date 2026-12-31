@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = Path(os.environ.get("PAY_DATA", "/mnt/project-files/pay-data"))
 OUT = ROOT / "public" / "data"
-YEARS = [0, 5, 10, 20]              # plus the top of the schedule
+YEARS = [0, 3, 5, 8, 10, 15, 20, 25, 30]   # plus the top of the schedule
 OLDEST = "2023-24"                  # older posted schedules are left out
 ROLES = ("teacher", "counselor", "librarian", "nurse")
 BANDS = ["All", "0", "1-5", "6-10", "11-20", "21-30", "31+"]
@@ -143,6 +143,42 @@ def choose_lanes(lanes):
     return ba, ba_guess, ma, ma_guess
 
 
+DOCTOR = re.compile(r"^(t-?\s?7\b.*|ph\.?\s?d\.?|ed\.?\s?d\.?|ph\.?d\.?\s*/\s*ed\.?d\.?|doc|dr|doctorate|doctoral|doctor'?s?)( degree)?$", re.I)
+SPECIALIST = re.compile(r"^(t-?\s?6\b.*|ed\.?\s?s\.?|(education(al)? )?specialist|6th yr|6th year)( degree)?$", re.I)
+
+
+def credits(lane, degree):
+    """BA+30, B30, Bachelor's + 30 CRED -> 30. Lanes that mix degrees don't count."""
+    word = {"b": r"(?:b|ba|bs|b\.a\.|bachelor'?s?)", "m": r"(?:m|ma|ms|m\.a\.|master'?s?)"}[degree]
+    if degree == "m" and re.match(r"rank i\b(?!.*step)", lane, re.I):   # Kentucky: master's plus 30 hours
+        return 30
+    m = re.match(rf"^{word}\s*\+?\s*(\d{{1,3}})\s*(\+?\s*cred|hours|hrs|credits)?$", lane.strip(), re.I)
+    return int(m[1]) if m else None
+
+
+def extra_lanes(lanes):
+    """Lanes past a plain bachelor's or master's. With 30 credits you sit in the highest lane that asks for 30 or fewer."""
+    good = [l for l in lanes if not NOT_CREDENTIALED.search(l)]
+    out = {}
+    for key, degree in (("b30", "b"), ("m30", "m")):
+        reach = [(c, l) for l in good if (c := credits(l, degree)) and 15 <= c <= 30]
+        if reach:
+            out[key] = max(reach)[1]
+    for key, pattern in (("s", SPECIALIST), ("d", DOCTOR)):
+        hit = next((l for l in good if pattern.match(l.strip())), None)
+        if hit:
+            out[key] = hit
+    return out
+
+
+def rising(v):
+    """Drop steps that pay less than an earlier one: they were misread or mislabelled."""
+    for i in range(1, len(v) - 1):
+        if v[i] and any(x and x > v[i] + 1 for x in v[:i]):
+            v[i] = None
+    return v
+
+
 def points(steps):
     """[(years|None, position, pay)] -> pay at 0, 5, 10, 20 years and the top, and whether years were read off step order."""
     known = [(y, p) for y, _, p in steps if y is not None]
@@ -158,7 +194,7 @@ def points(steps):
         return [by[max(z for z in ys if z <= max(y, ys[0]))] for y in YEARS] + [top], False
     pays = [p for _, _, p in steps]
     if len(pays) < 6:
-        return [pays[0], None, None, None, max(pays) if len(pays) > 1 else None], False
+        return [pays[0], *[None] * (len(YEARS) - 1), max(pays) if len(pays) > 1 else None], False
     return [pays[min(y, len(pays) - 1)] for y in YEARS] + [max(pays)], True
 
 
@@ -207,14 +243,19 @@ def posted():
         # Some sources print an old master's column that sits under the state minimum.
         if m and m[0] and b[0] and m[0] < b[0]:
             m = None
-        # A step that pays less than the one before it was misread or mislabelled.
-        for v in filter(None, (b, m)):
-            for i in range(1, 4):
-                if v[i] and any(x and x > v[i] + 1 for x in v[:i]):
-                    v[i] = None
+        rising(b)
+        if m:
+            rising(m)
         rec = {"y": year, "b": [round(x) if x else None for x in b], "u": PAGES.get(meta[key][1], meta[key][1])}
         if m and any(m):
             rec["m"] = [round(x) if x else None for x in m]
+        for k, lane in extra_lanes(list(lanes)).items():
+            v, step = points(lanes[lane])
+            floor = m if k in ("m30", "s", "d") and m else b
+            if v[0] and floor[0] and v[0] < floor[0]:     # below the degree it builds on: not the lane it looks like
+                continue
+            rec[k] = [round(x) if x else None for x in rising(v)]
+            step_b = step_b or step
         flags = ("s" if step_b or step_m else "") + ("l" if ba_guess else "") + ("m" if ma_guess else "")
         if flags:
             rec["f"] = flags
@@ -227,7 +268,7 @@ def paid():
     """Actual pay: state staff files (medians) and state-published district averages."""
     out = defaultdict(dict)
     names = {}
-    degree = {"All": "a", "BA": "b", "MA": "m"}
+    degree = {"All": "a", "BA": "b", "MA": "m", "EDS": "s", "PHD": "d"}
     for r in rows(SRC / "official-2026-12/actual-pay.csv"):
         v, d = num(r["median"]), degree.get(r["degree"])
         if v and d and r["role"] in ROLES and r["band"] in BANDS:
@@ -309,7 +350,7 @@ def main():
             p = places.leas.get(i)
             d = {"i": key, "n": tidy(name)}
             if p:
-                d["c"] = p["county"]
+                d["c"] = p["county"].replace(" Planning Region", "")
                 d["z"] = p["schools"]
                 d["t"], d["x"], d["y"] = tidy(p["city"].upper()), round(p["lon"], 4), round(p["lat"], 4)
             elif county:

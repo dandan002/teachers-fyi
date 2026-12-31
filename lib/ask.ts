@@ -1,4 +1,4 @@
-import { DEFAULTS } from "./pay";
+import { DEFAULTS, STEPS, TOP } from "./pay";
 import type { FilterKey, Filters, PlaceIndex, SchoolRow } from "./types";
 
 /**
@@ -20,7 +20,8 @@ export const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").t
 const SUFFIX = /\s+(isd|cisd|usd|sd|csd|city sd|area sd|public schools|school district|schools|unified|city unified)$/;
 
 export function stepFor(years: number) {
-  return years < 3 ? 0 : years < 8 ? 1 : years < 15 ? 2 : years < 28 ? 3 : 4;
+  if (years > 32) return TOP;
+  return STEPS.filter((s) => s !== TOP && s <= years).pop() ?? 0;
 }
 
 export async function ask(
@@ -40,14 +41,17 @@ export async function ask(
   else if (/librarians?\b|media specialist/i.test(q)) set("role", "librarian");
   else if (/\bnurses?\b/i.test(q)) set("role", "nurse");
 
-  if (/\bmaster'?s?\b|\bMA\b degree|\bM\.?Ed\b/i.test(q)) set("degree", "m");
-  else if (/\bbachelor'?s?\b/i.test(q)) set("degree", "b");
+  const plus = /(\+|plus|and)\s*\d{2}\b(?!\s*(years?|yrs?|k\b|,))/i.test(q);
+  if (/\b(doctorate|doctoral|ph\.?\s?d|ed\.?\s?d)\b/i.test(q)) set("degree", "d");
+  else if (/\b(specialist degree|ed\.?\s?s\b)/i.test(q)) set("degree", "s");
+  else if (/\bmaster'?s?\b|\bMA\s*\+|\bM\.?Ed\b/i.test(q)) set("degree", plus ? "m30" : "m");
+  else if (/\bbachelor'?s?\b|\bBA\s*\+/i.test(q)) set("degree", plus ? "b30" : "b");
 
   const y = q.match(new RegExp(`\\b(\\d{1,2}|${Object.keys(NUMBERS).join("|")})\\+?[- ]?(years?|yrs?)\\b`, "i"));
   if (y) set("exp", stepFor(NUMBERS[y[1].toLowerCase()] ?? Number(y[1])));
   else if (/first[- ]year|new teachers?|new (counselors?|librarians?|nurses?)|just starting|starting/i.test(q)) set("exp", 0);
-  else if (/a decade/i.test(q)) set("exp", 2);
-  else if (/veteran|top step|most experienced/i.test(q)) set("exp", 4);
+  else if (/a decade/i.test(q)) set("exp", 10);
+  else if (/veteran|top step|most experienced/i.test(q)) set("exp", TOP);
 
   const p = q.match(/(?:over|above|at least|more than|\bmin(?:imum)?)\s*\$?\s*(\d{2,3})\s*(k\b|,?000\b)/i) ?? q.match(/\$?\b(\d{2,3})(k|,000)\s*(?:\+|or more|and up)/i);
   if (p) set("min", Number(p[1]) * 1000);
