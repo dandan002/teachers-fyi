@@ -15,6 +15,7 @@ npm run build
 - `lib/pay.ts`: filters to figures. `lib/ask.ts`: a sentence to filters, by matching words. `lib/url.ts`: filters to a shareable link. `lib/schedule.ts`: reads a printed schedule for the pay calculator.
 - `public/data/`: what the page loads. `states.json` (state averages), `d/TX.json` (one file per state), `r/TX-principal.json` (subjects, grades and other staff, where a state splits them), `s/TX.json` (schools), `f/TX.json` (full printed schedules, for the district page), `index.json` (place search).
 - `public/geo/`: county shapes per state, from `node scripts/build_geo.mjs`.
+- `pipeline/`: finds, loads and checks new pay files every week. See [its README](pipeline/README.md).
 - `scripts/build_data.py`: rebuilds `public/data/` from the collected pay files. Point `PAY_DATA` at them. They stay out of this repository, because some list individual staff.
 
 ## Sentence search
