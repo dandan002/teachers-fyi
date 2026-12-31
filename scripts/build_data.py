@@ -82,6 +82,10 @@ class Places:
             self.leas[i]["schools"] = int(num(r.get("OPERATIONAL_SCHOOLS")) or 0)
             st = r.get("ST_LEAID", "")
             self.by_id[r["ST"]][idkey(st.split("-", 1)[1] if "-" in st else st)] = i
+        # New York City files its schools under 32 geographic districts but pays on one schedule.
+        self.part_of = {i: NYC for i, p in self.leas.items() if p["name"].upper().startswith("NEW YORK CITY GEOGRAPHIC")}
+        if NYC in self.leas:
+            self.leas[NYC]["schools"] = sum(self.leas[i]["schools"] for i in self.part_of)
         for i, p in self.leas.items():
             self.by_name[p["state"]][plain(p["name"])].add(i)
             self.by_loose[p["state"]][loose(p["name"])].add(i)
@@ -207,6 +211,9 @@ PAGES = {"https://www3.cde.ca.gov/ds-downloads/fd/cs/j902425.exe": "https://www.
 
 # Teacher unions compiled these two collections. Left out until their reuse terms are settled.
 UNION_COMPILED = {"MO", "CT"}
+
+
+NYC = "3620580"
 
 
 def posted():
@@ -412,7 +419,7 @@ def main():
     statewide = defaultdict(dict)
 
     def district(state, did, name, county, own=False):
-        i = None if own else places.match(state, did, name, county)
+        i = None if own else places.match(state, did, name, county) or (did if did in places.leas else None)
         if state in ("HI", "DC") and did == state:
             i = i or next((k for k, p in places.leas.items() if p["state"] == state and p["type"] in ("1", "2")), None)
         (matched if i else missed)[state] += 1
@@ -495,6 +502,7 @@ def main():
     (OUT / "d").mkdir(exist_ok=True)
     nea = json.loads((ROOT / "scripts/nea-state-pay.json").read_text())
     index, summary, counties = [], [], Counter()
+    _, towns = schools(places, D)
     dump = lambda p, o: p.write_text(json.dumps(o, separators=(",", ":"), ensure_ascii=False))
     for s in nea:
         a = s["a"]
@@ -513,7 +521,7 @@ def main():
                 dump(OUT / "r" / f"{a}-{code}.json", by)
         if statewide[a]:
             meta["statewide"] = statewide[a]
-        dump(OUT / "d" / f"{a}.json", {**meta, "districts": ds})
+        dump(OUT / "d" / f"{a}.json", {**meta, "towns": [[t, x, y] for t, x, y, _ in towns[a]], "districts": ds})
         summary.append({**s, "posted": np, "paid": na, "total": len(ds)})
         index += [[d["n"], a, d["i"], d.get("t", ""), d.get("x"), d.get("y"), d.get("z", 0)] for d in ds]
     dump(OUT / "states.json", summary)
@@ -522,8 +530,7 @@ def main():
             if d.get("c"):
                 counties[d["c"], a] += d.get("z", 0) + 1
     # Everything the place search can find, most schools first among equals.
-    dump(OUT / "index.json", {"districts": index, "counties": [[c, a, n] for (c, a), n in sorted(counties.items())]})
-    schools(places, D)
+    dump(OUT / "index.json", {"districts": index, "counties": [[c, a, n] for (c, a), n in sorted(counties.items())], "towns": [[t, a, n] for a in towns for t, _, _, n in towns[a]]})
     size = sum(p.stat().st_size for p in OUT.rglob("*.json"))
     print("districts", len(index), "posted", sum(s["posted"] for s in summary), "paid", sum(s["paid"] for s in summary), "MB", round(size / 1e6, 1))
     print("located", sum("x" in d for s in D.values() for d in s.values()))
@@ -531,10 +538,10 @@ def main():
 
 
 def schools(places, D):
-    """Schools of the districts we have, for the School filter."""
+    """Schools of the districts we have, for the School filter, and towns that have schools but no district office."""
     files = sorted(p for p in (SRC / "nces").rglob("*") if re.search(r"geocode.*sch", p.name, re.I) and p.suffix.lower() in (".csv", ".txt"))
     (OUT / "s").mkdir(exist_ok=True)
-    by = defaultdict(list)
+    by, spots = defaultdict(list), defaultdict(list)
     have = {i for s in D.values() for i in s}
     if files:
         sep = "|" if "|" in files[-1].open(errors="replace").readline() else ","
@@ -542,10 +549,20 @@ def schools(places, D):
             for r in csv.DictReader(f, delimiter=sep):
                 r = {k.upper(): v for k, v in r.items() if k}
                 lea = r["LEAID"].zfill(7)
+                lea = places.part_of.get(lea, lea)
                 if lea in have:
                     by[r["STATE"]].append([tidy(r["NAME"]), lea])
+                if num(r["LAT"]) and num(r["LON"]):
+                    spots[r["STATE"], tidy(r["CITY"].upper())].append((num(r["LON"]), num(r["LAT"])))
     for a in STATE_NAMES:
         (OUT / "s" / f"{a}.json").write_text(json.dumps(sorted(by[a]), separators=(",", ":"), ensure_ascii=False))
+    offices = {(a, d.get("t", "").lower()) for a, ds in D.items() for d in ds.values()}
+    towns = defaultdict(list)
+    for (a, town), at in sorted(spots.items()):
+        if a in STATE_NAMES and D[a] and len(at) >= 3 and (a, town.lower()) not in offices:
+            mid = lambda v: sorted(v)[len(v) // 2]    # the middle school, so one bad point can't move a town
+            towns[a].append((town, round(mid([x for x, _ in at]), 3), round(mid([y for _, y in at]), 3), len(at)))
+    return by, towns
 
 
 if __name__ == "__main__":

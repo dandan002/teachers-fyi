@@ -37,6 +37,7 @@ main{margin:0 12px;background:var(--surface);border-radius:20px;padding:24px 28p
 .help{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:34px;font-size:13px}
 .eg{border:0;background:var(--chip);color:var(--ink-2);border-radius:999px;padding:7px 14px}
 .eg:hover{color:var(--ink)}
+.unused{margin:0;font-size:13px;color:var(--mute)}
 
 .filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:16px;border-top:1px solid var(--line)}
 .gap{flex:1}

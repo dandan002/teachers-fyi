@@ -40,6 +40,7 @@ export type StateData = {
   statewide?: Partial<Record<StaffRole, Posted & { n: string }>>;
   /** Lists in r/{state}-{code}.json, and whether each holds medians or averages. */
   detail?: Partial<Record<Role, "median" | "average">>;
+  towns: [string, number, number][]; // places with schools but no district office
   districts: District[];
 };
 /** A schedule as printed: r is the row labels, l the lanes with one figure per row. */
@@ -78,4 +79,4 @@ export type Filters = {
 export type FilterKey = keyof Filters;
 /** name, state, schools */
 export type CountyRow = [string, string, number];
-export type PlaceIndex = { districts: IndexRow[]; counties: CountyRow[] };
+export type PlaceIndex = { districts: IndexRow[]; counties: CountyRow[]; towns: CountyRow[] };

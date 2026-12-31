@@ -34,6 +34,9 @@ const cases: [string, Partial<Filters>][] = [
 test.each(cases)("%s", async (q, want) => {
   expect((await ask(q, states, index, async (s) => load(`s/${s}`))).filters).toMatchObject(want);
 });
+test("everyday words that are also towns don't set a place", async () => {
+  for (const q of ["how much do reading specialists make", "orange juice", "pay for mobile speech therapists", "independence day pay", "teachers with a paradise of benefits"]) expect((await run(q)).filters.loc, q).toBe("us");
+});
 test("a sentence with no filter in it sets nothing", async () => {
   expect((await run("how do I cook rice")).said).toEqual([]);
   expect((await run("best pay")).said).toEqual([]);
