@@ -21,7 +21,8 @@ function tooMany(ip: string) {
 const none = (status: number) => new Response(null, { status });
 
 export async function POST(req: Request) {
-  const key = process.env.AI_GATEWAY_API_KEY;
+  // On Vercel the project signs in with its own short-lived token, so no key has to be stored.
+  const key = process.env.AI_GATEWAY_API_KEY || (process.env.AI_ON === "1" ? req.headers.get("x-vercel-oidc-token") : null);
   if (!key) return none(501);
   if (req.headers.get("sec-fetch-site") === "cross-site") return none(403);
   const body = await req.json().catch(() => null) as { q?: unknown } | null;

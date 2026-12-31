@@ -1,9 +1,10 @@
 import { clean, PROMPT, SCHEMA, type Reading } from "./reading";
 
-/** Candidates for the 200-question test, all behind one Vercel AI Gateway key. Prices are dollars per million tokens. */
+/** Candidates for the 200-question test, all behind one Vercel AI Gateway sign-in. Prices are dollars per million tokens. */
 export const MODELS = {
   "openai/gpt-oss-20b": { only: ["groq"], in: 0.17, out: 0.36, effort: "low" },
-  "deepseek/deepseek-v4.1-flash-1214": { only: undefined, in: 0.15, out: 0.6, effort: "none" },
+  "deepseek/deepseek-v4.1-flash-1214": { only: undefined, in: 0.25, out: 1, effort: "none" },
+  "meta/muse-glimmer-1.5": { only: undefined, in: 0.3, out: 1.2, effort: "none" },
   "meta/muse-glimmer-30b": { only: undefined, in: 0.35, out: 1.5, effort: "none" },
 } as const;
 export type Model = keyof typeof MODELS;

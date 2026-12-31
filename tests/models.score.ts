@@ -6,11 +6,11 @@ import { resolve } from "@/lib/reading";
 import { index, questions, schoolsOf, states, wrong, type Question } from "./score";
 
 /**
- * Run with "npm run score". Without AI_GATEWAY_API_KEY it scores word matching only, for free.
+ * Run with "npm run score". Without a key it scores word matching only, for free.
  * With the key it asks every model all 200 questions. MODEL picks one model, LIMIT the first few questions.
  * Pass mark: 190 of 200 right, and 95% of answers within a second.
  */
-const key = process.env.AI_GATEWAY_API_KEY ?? "";
+const key = process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || "";
 const set = questions.slice(0, Number(process.env.LIMIT) || questions.length);
 const percentile = (v: number[], p: number) => Math.round([...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(v.length * p))] ?? 0);
 

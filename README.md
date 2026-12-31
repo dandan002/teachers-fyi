@@ -23,13 +23,14 @@ A language model turns a question into filters (`lib/reading.ts`), our own lists
 
 | Setting | What it does |
 | --- | --- |
-| `AI_GATEWAY_API_KEY` | A [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) key, on the server only. Without it, search uses word matching. |
+| `AI_ON` | `1` turns the model on for a site hosted on Vercel, which signs in to [AI Gateway](https://vercel.com/docs/ai-gateway) by itself. Otherwise search uses word matching. |
+| `AI_GATEWAY_API_KEY` | A gateway key, on the server only, for running anywhere else. |
 | `AI_MODEL` | One of the models in `lib/gateway.ts`. The default is `openai/gpt-oss-20b`. |
 | `AI_KEEP_NOTHING` | On by default: only providers that keep no questions are used. The gateway needs bought credits or a Pro plan for this. `0` turns it off, for testing with free credits. |
 
 `npm run score` runs the 200 questions in `tests/questions.json` through word matching and, with a key set, through every model. To pass, a model gets 190 right and answers 95% within a second.
 
-Before launch, set a spending limit on the key and add a firewall rule in Vercel that limits `/api/read` for each IP address. The limit in the code only counts visits to one server.
+Before launch, set a gateway budget for the project and add a firewall rule in Vercel that limits `/api/read` for each IP address. The limit in the code only counts visits to one server.
 
 `STATIC=1 npm run build` builds plain files in `out/` with no server and no model.
 
