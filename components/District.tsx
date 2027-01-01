@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { loadFull } from "@/lib/load";
+import { loadFull, loadSchools } from "@/lib/load";
 import {
   bandsOf, bandWords, DEFAULTS, DEGREES, detailCode, GRADES, miles, postedLane, ROLES, staffRole, stepWords, usd, view, yearText,
 } from "@/lib/pay";
@@ -54,6 +54,7 @@ export default function District({ d, state, stateName, f, back, onBack, onOpen 
           : sheet && role ? <Schedule key={d.i + role} sheet={sheet} d={d} role={role} f={f} adds={role === "teacher" ? page?.x ?? [] : []} note={state.postedNote} />
             : <p className="empty">We don&rsquo;t have this district&rsquo;s posted schedule yet.{d.a ? " Here is what its staff are paid." : ""}</p>}
       <Paid d={d} state={state} full={page} />
+      <Schools key={d.i} d={d} a={state.a} picked={f.school} />
       <Nearby d={d} state={state} f={f} onOpen={onOpen} />
     </div>
   );
@@ -186,7 +187,7 @@ const LEVELS = Object.keys(DEGREES) as Degree[];
 function Paid({ d, state, full }: { d: Place; state: StateData; full?: Full }) {
   const all = d.a?.teacher;
   const j = full?.j ?? {};
-  const line = (key: string, name: string, c?: PaidCell | [number, number | null]): Line[] => (c ? [{ key, name, pay: c[0], sub: staff(c[1]) }] : []);
+  const line = (key: string, name: string, c?: PaidCell | [number, number | null]): Line[] => (c ? [{ key, name, pay: c[0], sub: staff(c[1]), guess: !!state.est }] : []);
   const theirs = state.own && d.o && (["teacher", "admin", "support"] as const).flatMap((r) => line(r, ROLES[r], d.o![r] ? [d.o![r]!, null] : undefined));
   if (!d.a && !Object.keys(j).length && !theirs?.length) return null;
   const named = [...bandsOf(state), "early", "late"] as const;
@@ -220,6 +221,27 @@ function Paid({ d, state, full }: { d: Place; state: StateData; full?: Full }) {
         </section>
       )}
     </>
+  );
+}
+
+const FEW = 12, SCHOOL_SOURCE = "https://catalog.data.gov/dataset/ccd-school-level-finance-survey-slfs-data-school-2022-2023";
+/** Average teacher pay at each school, where federal finance data has it. */
+function Schools({ d, a, picked }: { d: Place; a: string; picked: string }) {
+  const [lines, setLines] = useState<Line[]>([]);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    let live = true;
+    loadSchools(a).then((rows) => live && setLines(rows.flatMap(([name, id, pay, n], i): Line[] => (id === d.i && pay ? [{ key: String(i), name, pay, sub: `${n} teachers`, guess: true, on: name === picked }] : [])).sort((a, b) => Number(!!b.on) - Number(!!a.on) || b.pay - a.pay)), () => {});
+    return () => { live = false; };
+  }, [d, a, picked]);
+  if (!lines.length) return null;
+  return (
+    <section className="by-school">
+      <div className="d-title"><h2>Average pay by school</h2><a href={SCHOOL_SOURCE} target="_blank" rel="noreferrer">See the source</a></div>
+      <p className="mute">Estimated from federal school finance data for 2022–23: each school&rsquo;s teacher salaries divided by its full-time positions. Includes extra pay and substitutes.</p>
+      <Bars wide title={`${lines.length} ${lines.length === 1 ? "school" : "schools"}`} lines={all ? lines : lines.slice(0, FEW)} />
+      {!all && lines.length > FEW && <button type="button" className="btn-line more" onClick={() => setAll(true)}>Show all {lines.length}</button>}
+    </section>
   );
 }
 

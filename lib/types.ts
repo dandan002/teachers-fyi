@@ -43,6 +43,8 @@ export type StateData = {
   postedNote: string;
   /** Where paid figures come from staff records, what the state publishes itself. only: roles the records don't name. */
   own?: { kind: "median" | "average"; y: string; note: string; url: string; only: Role[] };
+  est?: 1; // paid figures are worked out from federal finance data
+  avg?: StatePay; // the statewide figure, where it isn't worked out from the districts below
   bands?: Band[]; // where the state groups years its own way
   statewide?: Partial<Record<StaffRole, Posted & { n: string }>>;
   /** Lists in r/{state}-{code}.json, and whether each holds medians or averages. */
@@ -69,12 +71,12 @@ export type RolePlaces = {
   /** states that publish their own figure for the role, with no records behind it */
   published: Partial<Record<Role, string[]>>;
 };
-/** Our own state figure. y: first and last school year. g: a rougher estimate. x: extra pay is included. */
-export type StatePay = { v: number; y: string[]; n: number; by: "teachers" | "districts"; g?: 1; x?: 1 };
+/** Our own state figure, or by "state", one somebody else reports: who (w), what it covers (note) and its page (u). y: first and last school year. n: 0 when nobody says. g: a rougher estimate. x: extra pay is included. */
+export type StatePay = { v: number; y: string[]; n: number; by: "teachers" | "districts" | "state"; g?: 1; x?: 1; w?: string; note?: string; u?: string };
 export type StateRow = { n: string; a: string; avg?: StatePay; st?: StatePay; posted: number; paid: number; total: number };
 /** name, state, id, city, lon, lat, schools */
 export type IndexRow = [string, string, string, string, number | null, number | null, number];
-export type SchoolRow = [string, string]; // name, district id
+export type SchoolRow = [string, string, number?, number?]; // name, district id, then average teacher pay and teachers where federal data has them
 
 export type Subject = "elemclass" | "sped" | "biling" | "math" | "science" | "english" | "social" | "languages" | "arts" | "pe" | "cte";
 export type Role = StaffRole | Subject | "principal" | "asstprincipal" | "psychologist" | "speech" | "socialworker" | "ot" | "pt" | "coach" | "reading" | "support" | "admin" | "prinap";

@@ -6,7 +6,7 @@
 PAY_DATA holds official-2026-12/, district-schedules/ and nces/. Writes public/data/.
 Posted schedules and paid salaries stay separate all the way through.
 """
-import csv, gzip, json, os, re, sys, unicodedata
+import csv, gzip, json, os, re, statistics, sys, unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -314,12 +314,37 @@ def stipends():
 
 
 AGGREGATES = SRC / "records/pay-aggregates.csv.gz"
-FROM_RECORDS = ("WI", "NJ")            # districts read from the aggregates of staff records, not the state's own averages
+FROM_RECORDS = ("WI", "NJ", "MN", "DC")            # districts read from the aggregates of staff records, not the state's own averages
 
 # What those states publish themselves, shown beside the records. Only: roles the records don't name.
 OWN = {"WI": {"kind": "average", "note": "Average contract salary of teachers at 95% time or more.", "only": [],
               "url": "https://publicstaffreports.dpi.wi.gov/PubStaffReport/Public/PublicReport/TeacherSalaryReport"},
-       "NJ": {"kind": "median", "note": "Published by the state.", "only": ["admin", "support"], "url": "https://nj.gov/education/guide/2026tges.shtml"}}
+       "NJ": {"kind": "median", "note": "Published by the state.", "only": ["admin", "support"], "url": "https://nj.gov/education/guide/2026tges.shtml"},
+       "MN": {"kind": "average", "note": "Average contract salary, with part-time pay raised to full time.", "only": [], "url": "https://mn.gov/pelsb/board/data/"}}
+
+
+PLAUSIBLE = 30000, 150000
+# States first covered by the search of December 2026. Each also has one statewide figure in state-averages.csv.
+REPORTED_FIRST = {"AL", "AK", "AR", "CO", "CT", "DC", "FL", "HI", "IL", "IN", "KS", "KY", "ME", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NM", "NC", "OR", "RI", "SC", "TN", "WV", "WY"}
+SCHOOL_PAY = SRC / "records/incoming" / "us-slfs-2022-23-school-averages.csv"
+TOTAL = set()                          # states whose district averages include extra pay
+
+
+def averages(places):
+    """Published district averages, without the federal ones whose salaries and staff counts don't belong together.
+
+    Those show in small districts far from the rest of their state.
+    """
+    new, whole = [], defaultdict(list)
+    for r in official("district-averages.csv", places):
+        if r["state"] not in REPORTED_FIRST:
+            yield r
+        else:
+            new.append(r)
+            whole[r["state"]].append(num(r["average_pay"]) or num(r["average_total"]))
+    for r in new:
+        if num(r["average_pay"]) or (num(r["fte"]) or 0) >= 200 or 0.65 <= num(r["average_total"]) / statistics.median(whole[r["state"]]) <= 1.5:
+            yield r
 
 
 def official(file, places):
@@ -350,11 +375,16 @@ def paid(places):
             k = (r["state"], r["did"])
             names[k] = (r["district"], r["county"], r["school_year"])
             out[k].setdefault(r["role"], {}).setdefault(d, {})[r["band"]] = [round(v), int(float(r["n"])) if num(r["n"]) else None, *([round(num(r["p25"])), round(num(r["p75"]))] if num(r["p25"]) and num(r["p75"]) else [])]
-    for r in official("district-averages.csv", places):
+    for r in averages(places):
         v = num(r["average_pay"])
-        band = {"early career": "early", "experienced": "late"}.get(r["years_band"], r["years_band"])
+        band = {"early career": "early", "experienced": "late"}.get(r["years_band"], r["years_band"] or "All")
+        if r["state"] in REPORTED_FIRST and not v and num(r["average_total"]):
+            v = num(r["average_total"])
+            TOTAL.add(r["state"])
+        if r["state"] in REPORTED_FIRST and v and not PLAUSIBLE[0] <= v <= PLAUSIBLE[1]:
+            continue                       # a full-time teacher isn't paid this: the salaries and the staff count don't match
         if v and r["role"] in ROLES and band in BANDS:
-            k = (r["state"], r["did"])
+            k = (r["state"], r.get("leaid") or r["did"])
             names.setdefault(k, (r["district"], r["county"], r["school_year"]))
             n = num(r["staff"]) or num(r["fte"])
             out[k].setdefault(r["role"], {}).setdefault("a", {})[band] = [round(v), round(n) if n else None]
@@ -377,10 +407,14 @@ SMALL = {"of", "the", "and", "in", "at", "for"}
 KEEP = {"ISD", "CISD", "SD", "USD", "CSD", "RSD", "CS", "SU", "SAU", "UHSD", "ESD", "CUSD", "CCSD", "R-I", "R-II", "R-III", "R-IV", "II", "III", "IV", "VI", "VII", "VIII", "KIPP", "IDEA", "YES", "MSD", "JT", "IU", "CTC", "AVTS", "RE", "STEM"}
 
 
+# Federal names that say nothing on their own: Denver's district, and the one school of its expeditionary co-op.
+CALLED = {"0803360": "Denver Public Schools", "0800004": "Rocky Mountain School of Expeditionary Learning"}
+
+
 def tidy(name):
     """Title-case names that arrive in capitals."""
     name = name.replace(" (single statewide district)", "").replace(" (citywide)", "").replace(" (10-month)", "")
-    name = re.sub(r"\s+", " ", name).strip()
+    name = re.sub(r"\s+", " ", re.sub(r" in the county of .*", "", name)).strip()
     if name.upper() != name:
         return name
     words = []
@@ -395,7 +429,7 @@ def tidy(name):
     return re.sub(r"\bMc([a-z])", lambda m: "Mc" + m[1].upper(), s)
 
 
-PAID_KIND = {"PA": "median", "WA": "median", "OK": "median", "ND": "median", "NJ": "median", "GA": "median", "NY": "median", "IL": "median", "WI": "median"}
+PAID_KIND = {"PA": "median", "WA": "median", "OK": "median", "ND": "median", "NJ": "median", "GA": "median", "NY": "median", "IL": "median", "WI": "median", "MN": "median", "DC": "median"}
 PAID_NOTE = {
     "WA": "Base contract only. Most Washington districts add extra pay on top.",
     "TX": "Average base pay.",
@@ -418,6 +452,15 @@ PAID_NOTE = {
     "VA": "Includes librarians and counselors.",
     "OK": "Base salary, without extra duties.",
     "ND": "Base salary, without extra duties.",
+    "AR": "Includes librarians, counselors and other licensed staff who aren't administrators.",
+    "KY": "Base pay only.",
+    "MN": "Contract salary of full-time staff.",
+    "DC": "Base salary of full-time DC Public Schools staff in April 2026. Charter schools aren't in it.",
+    "MT": "Base salary of full-time general education teachers. The state covers about 200 of its 250 school systems.",
+    "NM": "Salary of returning teachers. The state gives no staff counts.",
+    "NV": "Salaries divided by full-time positions, without extra-duty pay.",
+    "SC": "Salary of full-time teachers.",
+    **dict.fromkeys(("CO", "CT", "ME", "MI", "MO", "MS", "NC", "NE", "OR", "RI", "WV", "WY"), "Estimated from federal school finance data: teacher salaries divided by full-time positions. Includes extra pay and substitutes."),
 }
 POSTED_NOTE = {
     "NC": "Districts add a local supplement to the state schedule.",
@@ -470,7 +513,7 @@ def assignments(district, places):
 
 # Places whose individual staff records we hold. A city district opens its own page.
 RECORDS = {"PA": ("Pennsylvania", "PA"), "WA": ("Washington", "WA"), "OK": ("Oklahoma", "OK"), "ND": ("North Dakota", "ND"), "GA": ("Georgia", "GA"),
-           "NYC": ("New York City", "NY"), "CHI": ("Chicago", "IL"), "WI": ("Wisconsin", "WI"), "NJ": ("New Jersey", "NJ")}
+           "NYC": ("New York City", "NY"), "CHI": ("Chicago", "IL"), "WI": ("Wisconsin", "WI"), "NJ": ("New Jersey", "NJ"), "MN": ("Minnesota", "MN"), "DCPS": ("DC Public Schools", "DC")}
 
 
 def record_dates():
@@ -489,17 +532,23 @@ def record_dates():
     return found
 
 
+WHO = json.loads((ROOT / "scripts/reported.json").read_text())   # state -> [who reports the figure, what it covers, 1 if it is rough]
+
+
 def own_averages(D):
     """Each state's average and starting pay for teachers, worked out here. A state we can't cover gets neither.
 
     avg: from individual records where we hold them, else from district figures weighted by teachers. Where the state
     gives no staff counts the weights are schools, and New York's districts report medians, so those are marked g.
+    Where neither gives a figure counted by teachers, or a statewide one from state-averages.csv is newer, that one shows (by: state).
     st: the first step of posted schedules, weighted by schools, where they cover half the state's public schools.
     """
     out = {a: {} for a in STATE_NAMES}
     for r in rows(AGGREGATES):
         if r["geography"] == "place" and r["place"] in STATE_NAMES and r["role"] == "teacher" and r["subject"] == r["level"] == r["degree"] == r["band"] == "All":
             out[r["place"]]["avg"] = {"v": round(num(r["mean"])), "y": [r["school_year"]], "n": int(float(r["n"])), "by": "teachers", **({"x": 1} if "total" in r["pay_kind"] else {})}
+    official = SRC / "official-2026-12/state-averages.csv"   # one row per state and role; average_total only where the state gives no base pay
+    reported = {r["state"]: r for r in rows(official) if r["role"] == "teacher"} if official.exists() else {}
     schools_in = Counter()
     geo = sorted(p for p in (SRC / "nces").rglob("*") if re.search(r"geocode.*sch", p.name, re.I) and p.suffix.lower() in (".csv", ".txt"))[-1]
     sep = "|" if "|" in geo.open(errors="replace").readline() else ","
@@ -514,9 +563,14 @@ def own_averages(D):
             counted = [(c[0], c[1], y) for c, y, _ in paid if c[1]]
             if len(counted) * 10 >= len(paid) * 9:
                 n = sum(k for _, k, _ in counted)
-                out[a]["avg"] = {"v": round(sum(v * k for v, k, _ in counted) / n), "y": years([y for *_, y in counted]), "n": n, "by": "teachers", **({"g": 1} if PAID_KIND.get(a) == "median" else {})}
+                out[a]["avg"] = {"v": round(sum(v * k for v, k, _ in counted) / n), "y": years([y for *_, y in counted]), "n": n, "by": "teachers", **({"g": 1} if PAID_KIND.get(a) == "median" or a in TOTAL else {}), **({"x": 1} if a in TOTAL else {})}
             else:
                 out[a]["avg"] = {"v": round(sum(c[0] * z for c, _, z in paid) / seen), "y": years([y for _, y, _ in paid]), "n": len(paid), "by": "districts", "g": 1}
+        mine, r = out[a].get("avg"), reported.get(a)
+        if r and a in WHO and (not mine or mine["by"] != "teachers" or mine["y"][-1] < r["school_year"]):
+            base, (who, note, *guess) = num(r["average_pay"]), WHO[a]
+            out[a]["avg"] = {"v": round(base or num(r["average_total"])), "y": [r["school_year"]], "n": round(num(r["staff"]) or 0), "by": "state", "w": who, "note": note, "u": r["page_url"],
+                             **({"g": 1} if guess else {}), **({} if base else {"x": 1})}
         first = [(d["p"]["teacher"]["b"][0], d["p"]["teacher"]["y"], max(d.get("z", 0), 1)) for d in D[a].values() if d.get("p", {}).get("teacher") and d["p"]["teacher"]["b"][0]]
         seen = sum(z for *_, z in first)
         if first and seen * 2 >= schools_in[a]:
@@ -562,14 +616,14 @@ def main():
     statewide = defaultdict(dict)
 
     def district(state, did, name, county, own=False):
-        i = None if own else places.match(state, did, name, county) or (did if did in places.leas else None)
+        i = None if own else places.match(state, did, name, county) or (did if places.leas.get(did, {}).get("state") == state else None)
         if state in ("HI", "DC") and did == state:
             i = i or next((k for k, p in places.leas.items() if p["state"] == state and p["type"] in ("1", "2")), None)
         (matched if i else missed)[state] += 1
         key = i or f"{state}-{did}"
         if key not in D[state]:
             p = places.leas.get(i)
-            d = {"i": key, "n": tidy(name)}
+            d = {"i": key, "n": CALLED.get(key) or tidy(name)}
             if p:
                 d["c"] = p["county"].replace(" Planning Region", "")
                 d["z"] = p["schools"]
@@ -606,7 +660,7 @@ def main():
 
     detail, detail_kind = assignments(agency, places)
     for r in rows(SRC / "official-2026-12/district-averages.csv"):
-        if r["state"] in OWN and r["role"] == "teacher" and r["years_band"] == "All" and num(r["average_pay"]):
+        if r["state"] in OWN and r["role"] == "teacher" and r["years_band"] in ("All", "") and (num(r["average_pay"]) or 0) >= PLAUSIBLE[0]:
             if OWN[r["state"]].setdefault("y", r["school_year"]) != r["school_year"]:
                 sys.exit(f"{r['state']} publishes more than one year at once")
             agency(r["state"], r["did"], r["district"], r["county"], r["school_year"]).setdefault("o", {})["teacher"] = round(num(r["average_pay"]))
@@ -622,6 +676,8 @@ def main():
             state_sheets[state][role] = whole(rec, lanes)
             continue
         d = district(state, did, name, county)
+        if state in TOTAL:                   # the federal names are long and cut short
+            d["n"] = CALLED.get(d["i"]) or tidy(name)
         # Newest year first, then the fuller schedule.
         rank = (year, "l" not in rec.get("f", ""), sum(x is not None for x in rec["b"]), "m" in rec, size)
         slot = (state, d["i"], role)
@@ -665,6 +721,10 @@ def main():
         meta = {"a": a, "kind": PAID_KIND.get(a, "average"), "paidNote": PAID_NOTE.get(a, "").replace("{date}", dates.get({"IL": "CHI"}.get(a, a), "")) + dates.get((a, "first"), ""), "paidUrl": PAID_URL.get(a, ""), "postedNote": POSTED_NOTE.get(a, "")}
         if a in OWN:
             meta["own"] = OWN[a]
+        if a in TOTAL:
+            meta["est"] = 1
+        if averages[a].get("avg", {}).get("by") == "state":
+            meta["avg"] = averages[a]["avg"]
         (OUT / "f").mkdir(exist_ok=True)
         if state_sheets[a]:                  # for districts that simply use the state's
             full[a]["*"] = {"s": state_sheets[a]}
@@ -684,7 +744,7 @@ def main():
         index += [[d["n"], a, d["i"], d.get("t", ""), d.get("x"), d.get("y"), d.get("z", 0)] for d in ds]
     dump(OUT / "states.json", summary)
     chicago = next((d["i"] for d in D["IL"].values() if d["n"].startswith("Chicago Public Schools")), None)
-    roles = by_place({"NYC": NYC, "CHI": chicago}, detail)
+    roles = by_place({"NYC": NYC, "CHI": chicago, "DCPS": next(iter(D["DC"]))}, detail)
     dump(OUT / "places.json", roles)
     for a, ds in D.items():
         for d in ds.values():
@@ -703,6 +763,12 @@ def schools(places, D):
     files = sorted(p for p in (SRC / "nces").rglob("*") if re.search(r"geocode.*sch", p.name, re.I) and p.suffix.lower() in (".csv", ".txt"))
     (OUT / "s").mkdir(exist_ok=True)
     by, spots = defaultdict(list), defaultdict(list)
+    pay, near = {}, {i: d["a"]["teacher"]["a"]["All"][0] for a in TOTAL for i, d in D[a].items() if d.get("a", {}).get("teacher")}
+    for r in rows(SCHOOL_PAY):
+        v = float(r["average_total"])
+        # A school far from its own district has salaries and staff counts that don't belong together.
+        if r["leaid"] in near and PLAUSIBLE[0] <= v <= PLAUSIBLE[1] and 0.65 <= v / near[r["leaid"]] <= 1.5:
+            pay[r["ncessch"]] = [round(v), round(float(r["fte"]))]
     have = {i for s in D.values() for i in s}
     if files:
         sep = "|" if "|" in files[-1].open(errors="replace").readline() else ","
@@ -712,7 +778,7 @@ def schools(places, D):
                 lea = r["LEAID"].zfill(7)
                 lea = places.part_of.get(lea, lea)
                 if lea in have:
-                    by[r["STATE"]].append([tidy(r["NAME"]), lea])
+                    by[r["STATE"]].append([tidy(r["NAME"]), lea, *pay.get(r["NCESSCH"].zfill(12), [])])
                 if num(r["LAT"]) and num(r["LON"]):
                     spots[r["STATE"], tidy(r["CITY"].upper())].append((num(r["LON"]), num(r["LAT"])))
     for a in STATE_NAMES:

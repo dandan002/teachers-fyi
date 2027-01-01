@@ -4,5 +4,5 @@ export const LEGAL = {
   host: "Vercel",
   hostPolicy: "https://vercel.com/legal/privacy-notice",
   aiPolicy: "https://vercel.com/docs/ai-gateway/security-and-compliance/zdr",
-  date: "December 31, 2026",
+  date: "January 1, 2027",
 };

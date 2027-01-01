@@ -28,8 +28,8 @@ export default function Privacy() {
       <p><b>What we don&rsquo;t do.</b> We don&rsquo;t set cookies or store anything else in your browser to identify you. We don&rsquo;t use analytics or advertising trackers, and we don&rsquo;t let other companies track you across sites through ours. When you follow a source link, that site&rsquo;s own privacy policy applies.</p>
 
       <h2>If you work for a school district</h2>
-      <p><b>Where pay figures come from.</b> We use salary schedules, union contracts and staff pay reports that states, districts and unions publish. Some of the state reports list individual employees.</p>
-      <p><b>What we leave out.</b> We remove names and staff ID numbers before figures go on the site. We show medians, averages and ranges by district, job, education and experience.</p>
+      <p><b>Where pay figures come from.</b> We use salary schedules, union contracts and staff pay reports that states, districts and unions publish, and federal survey and school finance data. Some of the state reports list individual employees.</p>
+      <p><b>What we leave out.</b> We remove names and staff ID numbers before figures go on the site. We show medians, averages and ranges by district, school, job, education and experience.</p>
       <p><b>What can still point to someone.</b> We show figures for small groups, including groups of one. If a district has only one librarian, the figure for librarians there is that person&rsquo;s pay, and someone who knows the district could work out whose it is. The original public record that we link to may also include names.</p>
       <p><b>If a figure is about you.</b> Email {LEGAL.email} with the district, the job and your concern. We&rsquo;ll review it and correct mistakes. We may keep an accurate figure that comes from a public record, but we&rsquo;ll consider any safety concern you raise. We can&rsquo;t change the original record, so contact the agency that published it about that.</p>
 

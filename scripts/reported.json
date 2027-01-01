@@ -1,0 +1,22 @@
+{
+ "AK": ["Reported by the state", "Average teacher salary on the state's Quick Facts page. It doesn't say how part-time or extra pay is counted."],
+ "AL": ["Reported by the state", "The average Alabama gave to a survey of southeastern states. It doesn't say whether extra pay is included."],
+ "DC": ["DC Public Schools only", "Average base salary of full-time DC Public Schools teachers in April 2026. Charter schools, which nearly half of students attend, aren't in it."],
+ "FL": ["Reported by the state", "The average Florida gave to a survey of southeastern states. It doesn't say whether extra pay is included."],
+ "HI": ["Census survey estimate", "From the 128 full-time public school teachers who answered a 2024 Census survey, so it could be off by about $3,700. Includes all wages.", 1],
+ "IL": ["Census survey estimate", "From the 1,313 full-time public school teachers who answered a 2024 Census survey, so it could be off by about $1,800. Includes all wages.", 1],
+ "IN": ["Census survey estimate", "From the 591 full-time public school teachers who answered a 2024 Census survey, so it could be off by about $2,100. Includes all wages.", 1],
+ "KS": ["Reported by the state", "Average contract salary without extra pay. Includes librarians and counselors."],
+ "ME": ["From a study for the legislature", "County averages from a study for Maine's legislature, weighted by teachers."],
+ "MO": ["Read from a state chart", "The state shows this average only as a bar on a chart, so it is read to about the nearest $100.", 1],
+ "MS": ["Reported by the state", "The average Mississippi gave to a survey of southeastern states. It doesn't say whether extra pay is included."],
+ "MT": ["Reported by the state", "Average salary of full-time teachers, rounded to $100."],
+ "NC": ["Reported by the state", "State pay plus local supplements, bonuses and other extra pay."],
+ "NH": ["Reported by the state", "State figure quoted by the New Hampshire Fiscal Policy Institute. Not every district reported.", 1],
+ "NM": ["From a report to the legislature", "Average salary of returning teachers. It doesn't say whether extra pay is included."],
+ "OR": ["Reported by the state", "From the state's report card. It doesn't say how part-time or extra pay is counted."],
+ "SC": ["Reported by the state", "Average teacher salary printed by the state's revenue office."],
+ "TN": ["Reported by the state", "The average Tennessee gave to a survey of southeastern states. It doesn't say whether extra pay is included."],
+ "WV": ["Reported by the state", "The average West Virginia gave to a survey of southeastern states. It doesn't say whether extra pay is included."],
+ "WY": ["Reported by the state", "The state's own estimate from early staff counts.", 1]
+}
