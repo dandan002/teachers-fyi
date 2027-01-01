@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from pipeline import checks, medians, places, published, records, run, watch
+from pipeline import checks, common, medians, places, published, records, run, watch
 from pipeline.places import chi, ga, ok, wa
 
 PLACE = SimpleNamespace(PLACE="WI", STATE="WI", SOURCE="made-up", KIND="base")
@@ -125,6 +125,25 @@ class Publishing(unittest.TestCase):
 
 class Watching(unittest.TestCase):
     row = dict(id="x", file_url="f", page_url="p", link_pattern="l", next_expected=None)
+
+    def test_next_years_file_name_is_recognised(self):
+        two = dict(page_url="https://a.gov/data/", link_pattern=None, file_url="https://a.gov/x/Staff%20Employment%2025-26_tcm1-759.xlsx ; https://a.gov/x/Staff%20Assignment%2025-26_tcm1-758.xlsx")
+        self.assertIsNone(watch.one_file(two))
+        self.assertRegex("https://a.gov/x/Staff%20Assignment%2026-27_tcm1-9001.xlsx", watch.pattern(two))
+        self.assertNotRegex("https://a.gov/x/Staff%20Ethnicity%2026-27_tcm1-9001.xlsx", watch.pattern(two))
+        self.assertIsNone(watch.pattern({**two, "file_url": "https://a.gov/media/11403"}))
+
+    def test_a_second_server_is_not_a_new_file(self):
+        a = "|Wed, 10 Jun 2026 22:10:29 GMT|190030"
+        self.assertTrue(watch.same(a, a.replace("22:10", "22:15")))
+        self.assertFalse(watch.same(a, a.replace("190030", "190031")))
+        self.assertFalse(watch.same(a, a.replace("10 Jun", "11 Jun")))
+        self.assertFalse(watch.same("e1||", "e2||"))
+
+    def test_visiting_hours(self):
+        hours = common.visiting("User-agent: *\nVisit-time: 0000-1200\n")
+        self.assertEqual([common.open_now(hours, t) for t in ("0000", "1053", "1201", "2300")], [True, True, False, False])
+        self.assertTrue(common.open_now(common.visiting("User-agent: *"), "2300"))
 
     def test_news(self):
         self.assertEqual(watch.news(self.row, dict(file="a", page=["1"]), {}, []), ([], []))

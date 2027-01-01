@@ -24,10 +24,27 @@ def registry():
     return [r for r in rows if r["scope"] == "state" and r["status"].startswith("loaded") and r["id"] not in AUTOMATIC]
 
 
+def one_file(r):
+    """The file's address, if the entry names exactly one file and not a set or a pattern of them."""
+    u = r["file_url"] or ""
+    return u if u and not re.search(r"[\s{}]", u) and not u.endswith("/") else None
+
+
+def pattern(r):
+    """What next year's link should look like: the entry's own pattern, or its file names with any other numbers in them."""
+    if r["link_pattern"]:
+        return r["link_pattern"]
+    names = [u.split("?")[0].rsplit("/", 1)[-1] for u in (r["file_url"] or "").split(" ; ")]
+    names = [n for n in names if re.search(r"\d", n.replace("%20", " ")) and re.search(r"[a-z]{3}.*\.(xlsx?|pdf|csv|zip)$", n, re.I) and not re.search(r"[\s{}]", n)]
+    if not r["page_url"] or r["page_url"] == r["file_url"]:
+        return None
+    return "|".join("/" + "%20".join(re.sub(r"\d+", r"\\d+", re.escape(w)) for w in n.split("%20")) for n in names) or None
+
+
 def see(r):
     """{file: fingerprint, page: matching links}, or why not."""
     out, bad = {}, []
-    if r["file_url"]:
+    if one_file(r):
         try:
             u = r["file_url"]
             if "/resource/" in u or "/api/views/" in u:
@@ -40,9 +57,13 @@ def see(r):
             bad.append(f"file: refused ({e})")
         except Exception as e:
             bad.append(f"file: {type(e).__name__} {getattr(e, 'code', '')}".strip())
-    if r["link_pattern"]:
+    if pattern(r):
         try:
-            out["page"] = sorted(u for u in links(r["page_url"]) if re.search(r["link_pattern"], u, re.I))
+            found = sorted(u for u in links(r["page_url"]) if re.search(pattern(r), u, re.I))
+            if found:
+                out["page"] = found
+            else:                            # a changed page or a bot check: say so, and keep the last good list
+                bad.append("page: no matching links")
         except Refused as e:
             bad.append(f"page: refused ({e})")
         except Exception as e:
@@ -50,17 +71,23 @@ def see(r):
     return out, bad
 
 
+def same(a, b):
+    """Copies of one file on several servers carry times minutes apart, so the day and the size decide when both are given."""
+    day = lambda x: (x.split("|")[1][:16], x.split("|")[2]) if x.count("|") == 2 and all(x.split("|")[1:]) else x
+    return day(a) == day(b)
+
+
 def news(r, now, was, bad, today=None):
     today = today or date.today().isoformat()
     say = []
-    if "file" in now and "file" in was and now["file"] != was["file"]:
+    if "file" in now and "file" in was and not same(now["file"], was["file"]):
         say.append("the file changed")
     say += [f"new link {u}" for u in sorted(set(now.get("page", [])) - set(was.get("page", now.get("page", []))))]
     due = r.get("next_expected")
     monthly = today[8:10] <= "07"            # reminders come once a month, not every week
     if monthly and due and due <= today[:len(due)] and not say:
         say.append(f"a new file was expected by {due}; look at {r['page_url']}")
-    elif monthly and not (r["file_url"] or r["link_pattern"]):
+    elif monthly and not (one_file(r) or pattern(r)):
         say.append(f"can't be watched automatically; look at {r['page_url']}")
     lost = [b for b in bad if b not in was.get("bad", [])]      # say so once, not every week
     return say, lost
@@ -73,7 +100,7 @@ def main(argv=None):
     seen = json.loads(SEEN.read_text()) if SEEN.exists() else {}
     hosts = defaultdict(list)                # one request at a time to each site
     for r in registry():
-        hosts[urllib.parse.urlparse(r["file_url"] or r["page_url"]).netloc].append(r)
+        hosts[urllib.parse.urlparse(one_file(r) or r["page_url"]).netloc].append(r)
     with ThreadPoolExecutor(8) as ex:
         results = [x for part in ex.map(lambda rs: [(r, *see(r)) for r in rs], hosts.values()) for x in part]
     changed = 0
