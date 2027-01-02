@@ -52,7 +52,7 @@ export default function District({ d, state, stateName, f, back, onBack, onOpen 
       {broken ? <p className="empty">The schedule didn&rsquo;t load. <button type="button" className="link" onClick={load}>Try again</button></p>
         : !full ? <p className="empty">Loading the schedule</p>
           : sheet && role ? <Schedule key={d.i + role} sheet={sheet} d={d} role={role} f={f} adds={role === "teacher" ? page?.x ?? [] : []} note={state.postedNote} />
-            : <p className="empty">We don&rsquo;t have this district&rsquo;s posted schedule yet.{d.a ? " Here is what its staff are paid." : ""}</p>}
+            : <p className="empty">We don&rsquo;t have this district&rsquo;s posted schedule yet.{d.a || d.l ? " Here is what its staff are paid." : ""}</p>}
       <Paid d={d} state={state} full={page} />
       <Schools key={d.i} d={d} a={state.a} picked={f.school} />
       <Nearby d={d} state={state} f={f} onOpen={onOpen} />
@@ -189,7 +189,7 @@ function Paid({ d, state, full }: { d: Place; state: StateData; full?: Full }) {
   return (
     <>
       <PaidLists d={d} state={state} j={full?.j ?? {}} />
-      {d.l && <PaidLists d={{ ...d, a: d.l.a, ay: d.l.y, au: d.l.url, an: d.l.note, o: undefined }} state={{ ...state, kind: "median", detail: undefined, own: undefined, from: undefined }} j={full?.k ?? {}} title="What its staff records show" />}
+      {d.l && <PaidLists d={{ ...d, a: d.l.a, ay: d.l.y, au: d.l.url, an: d.l.note, o: undefined }} state={{ ...state, kind: "median", est: undefined, detail: undefined, own: undefined, from: undefined }} j={full?.k ?? {}} title="What its staff records show" />}
     </>
   );
 }

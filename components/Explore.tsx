@@ -245,6 +245,7 @@ export default function Explore() {
     ? (f.metric === "avg" ? ["Under $60k", "$60k", "$66k", "$74k", "$86k+"] : ["Under $43k", "$43k", "$46k", "$49k", "$54k+"]).map((t, i) => ({ c: RAMP[i], t }))
     : [{ c: THIRDS[2], t: "Top third" }, { c: THIRDS[1], t: "Middle" }, { c: THIRDS[0], t: "Lower" }];
 
+  const here = f.district && v?.kind === "paid" ? state?.districts.find((d) => d.i === f.district) : undefined, hereOwn = here && ownFigure(state!, here, f);
   let empty = "";
   const job = jobText(f);
   /** This state has no figure for the exact job asked for. */
@@ -255,6 +256,7 @@ export default function Explore() {
     if (us) empty = "No state averages that much. Lower the amount.";
     else if (!v!.offers.posted && !v!.offers.paid) empty = `We don't have ${ROLES[f.role].toLowerCase()} pay ${state!.roles?.[f.role] || (f.role === "teacher" && state!.avg) ? "by district " : ""}for ${nameOf(f.loc)} yet.`, empty = [empty, together(state!, f)].join(" ").trim();
     else if (f.min) empty = "Nothing here pays that much. Lower the amount or add years.";
+    else if (hereOwn) empty = `${place} isn’t in the state’s list. ${hereOwn}.`;
     else if (!swPay) empty = "No figure here for these filters yet. Try fewer of them.";
   }
 
@@ -397,7 +399,7 @@ function RoleFoot({ f, roles, years, onPick }: { f: Filters; roles: RolePlaces; 
     <p className="foot">
       {more.length ? "Ranked places are" : "Worked"}{more.length ? " worked" : ""} out from individual staff records, for all years taught. Open a place for its source.{new Set(years).size > 1 && ` School years run from ${yearRange(years)}, so some of the gap between places is timing.`}
       {more.length > 0 && " The rest are figures a state or a survey gives, and each counts pay its own way."}{more.some((x) => x.p.w?.startsWith("Census")) && " ≈ is an estimate. Where we could check Census estimates against staff records, most were close, but one for nurses was 20% low."}
-      {others.length > 0 && <> These states publish this job&rsquo;s pay by district, with no statewide figure: {others.map((a, i) => <span key={a}>{i > 0 && ", "}<button type="button" className="link" onClick={() => onPick(a)}>{nameOf(a)}</button></span>)}.</>}
+      {others.length > 0 && <> In these states we have this job&rsquo;s pay for some or all districts, with no statewide figure: {others.map((a, i) => <span key={a}>{i > 0 && ", "}<button type="button" className="link" onClick={() => onPick(a)}>{nameOf(a)}</button></span>)}.</>}
     </p>
   );
 }

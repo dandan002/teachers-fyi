@@ -1,6 +1,6 @@
 "use client";
 import { forwardRef } from "react";
-import { bandOf, bandsOf, bandText, DEGREES, kay, paidCells, paidOf, postedFigure, paidKind, ownFigure, paidSource, postedLane, RAMP, ROLES, staffRole, STEPS, stepText, usd, yearText, type View } from "@/lib/pay";
+import { isLocal, bandOf, bandsOf, bandText, DEGREES, kay, paidCells, paidOf, postedFigure, paidKind, ownFigure, paidSource, postedLane, RAMP, ROLES, staffRole, STEPS, stepText, usd, yearText, type View } from "@/lib/pay";
 import type { Detail, District, Filters, StateData } from "@/lib/types";
 import { Close } from "./Icons";
 
@@ -23,7 +23,7 @@ const Bars = ({ bars }: { bars: Bar[] }) => {
 export const DistrictCard = forwardRef<HTMLDivElement, { d: District; f: Filters; detail: Detail | null; view: View; state: StateData; onClose: () => void; onOpen: () => void }>(
   function DistrictCard({ d, f, detail, view, state, onClose, onOpen }, ref) {
     const role = staffRole(f.role);
-    const posted = role ? d.p?.[role] : undefined, paid = paidOf(d, f, detail)?.r;
+    const posted = role ? d.p?.[role] : undefined, paid = paidOf(d, f, detail, isLocal(state, f))?.r;
     const kind = paidKind(state, f, detail);
     const who = (f.role === "elemclass" ? "Elementary classroom teacher" : ROLES[detail ? f.role : (role ?? f.role)]) + "s";
     const cells = paid && paidCells(paid, f.degree)?.cells;
@@ -45,7 +45,8 @@ export const DistrictCard = forwardRef<HTMLDivElement, { d: District; f: Filters
       const start = postedFigure(posted, 0, f.degree);
       if (start) also = `Its ${yearText(posted!.y)} schedule starts at ${usd(start.pay)}.`;
       if (!bars.length && cells.All) note = `${usd(cells.All[0])} across ${cells.All[1] == null ? "all years" : `${cells.All[1].toLocaleString("en-US")} staff`}.`;
-    } else note = `No ${view.kind === "posted" ? "schedule" : "paid figure"} here for this role yet.`;
+    } else if (view.kind === "paid" && own && d.l) href = d.l.url;
+    else note = `No ${view.kind === "posted" ? "schedule" : "paid figure"} here for this role yet.`;
     return (
       <div className="card" ref={ref}>
         <button type="button" className="card-x" aria-label="Close" onClick={onClose}><Close /></button>

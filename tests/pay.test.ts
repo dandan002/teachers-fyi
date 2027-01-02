@@ -272,6 +272,19 @@ test("Oregon's average is ours, from federal finance data, not its report card's
   expect(or.avg).toMatchObject({ by: "teachers", g: 1, x: 1, y: ["2022-23"] });
 });
 
+test("records from a salary notice aren't marked as estimates where the state's averages are", () => {
+  const wy = load("WY"), f = { ...DEFAULTS, loc: "WY" };
+  const sublette = view(wy, { ...f, kind: "paid" }).hits.find((h) => h.d.i === "5604860")!;
+  expect(sublette.f).toMatchObject({ pay: 69693, guess: true });
+  expect(ownFigure(wy, sublette.d, f)).toContain("Median in its staff records: $77,520");
+  const weston = wy.districts.find((d) => d.i === "5604830")!;   // no state figure, so its median stays out of the averages
+  expect(view(wy, { ...f, district: weston.i, kind: "paid" }).hits).toEqual([]);
+  expect(ownFigure(wy, weston, f)).toContain("$57,900");
+  const nurses = view(wy, { ...f, role: "nurse" }).hits;
+  expect(nurses.map((h) => h.f.pay).sort()).toEqual([41966, 65240]);
+  expect(nurses.some((h) => h.f.guess)).toBe(false);
+});
+
 test("a district's own staff records keep their own source and never join a list of state averages", () => {
   const md = load("MD"), howard = md.districts.find((d) => d.n === "Howard")!, f = { ...DEFAULTS, loc: "MD" };
   const teachers = view(md, { ...f, kind: "paid" });

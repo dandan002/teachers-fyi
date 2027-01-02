@@ -30,5 +30,20 @@
  },
  "PEORIA": {
   "note": "Base salary from the report the district posts by law. It doesn't show who is part-time, so staff under $45,000 are left out. Leaves out bonuses, annuities and retirement payments."
+ },
+ "WYSUB1": {
+  "url": "https://pinedaleroundup.com/stories/pinedale-roundup-legals-march-12-2026,112252",
+  "note": "Yearly base salary, from the pay notice the district must publish by law. Pay under $40,000 is left out as part-time. Leaves out extra-duty pay and stipends, and 22 special education, Title I and therapy staff the notice lists together.",
+  "beside": 1
+ },
+ "WYWES1": {
+  "url": "https://newslj.com/weston-county-school-district-1-publication-gross-salaries-2026-pursuant-wyoming-statute-21-3-110",
+  "note": "Yearly base salary, from the pay notice the district must publish by law. Pay under $40,000 and part-time jobs are left out. Leaves out extra-duty pay and stipends.",
+  "beside": 1
+ },
+ "SDCLARK": {
+  "url": "https://www.clarkcountypublishing.com/",
+  "note": "Yearly base salary, from the pay notice the district must publish by law, printed August 5, 2026. Pay under $40,000 is left out as part-time. Leaves out extra-duty pay and stipends. The link opens the newspaper's front page, because the notice lists staff by name.",
+  "beside": 1
  }
 }

@@ -24,7 +24,7 @@ export const GRADES: Record<Exclude<Grades, "">, string> = {
 };
 export const isTeacher = (r: Role) => r === "teacher" || Object.hasOwn(SUBJECTS, r);
 /** Only single districts' own staff records fill this list. */
-const isLocal = (s: StateData, f: Filters) => !!s.local?.includes(f.role === "teacher" && f.grades ? "teacher." : f.role);
+export const isLocal = (s: StateData, f: Filters) => !!s.local?.includes(f.role === "teacher" && f.grades ? "teacher." : f.role);
 /** Medians or averages, for whichever list is showing. */
 export const paidKind = (s: StateData, f: Filters, detail: Detail | null) => (isLocal(s, f) ? "median" : detail && s.detail?.[f.role]) || s.kind;
 /** Year, link and note behind a paid figure. */
@@ -37,7 +37,7 @@ export function paidSource(s: StateData, d: District | undefined, f: Filters) {
 }
 /** The state's own figure for all teachers in a district, where staff records answer first. */
 export function ownFigure(s: StateData, d: District, f: Filters) {
-  const role = staffRole(f.role), rec = role && !detailCode(f) && !f.degree && d.a?.[role] && d.l?.a?.[role]?.a?.All;
+  const role = staffRole(f.role), rec = role && !detailCode(f) && !f.degree && !isLocal(s, f) && d.l?.a?.[role]?.a?.All;
   if (rec) return `Median in its staff records: ${usd(rec[0])} in ${yearText(d.l!.y)}`;
   if (!s.own || !d.o?.teacher || f.role !== "teacher" || f.grades || f.degree) return null;
   return `State-published ${s.own.kind}: ${usd(d.o.teacher)} in ${yearText(s.own.y)}`;
@@ -91,13 +91,14 @@ export const yearText = (y: string) => y.replace("-", "–");
 export const staffRole = (r: Role): StaffRole | null => (isTeacher(r) ? "teacher" : BASIC.includes(r) ? (r as StaffRole) : null);
 
 /** Paid figures for exactly this role and these grades. All-teacher pay never stands in for one role. */
-export function paidOf(d: District, f: Filters, detail: Detail | null): { r: PaidRole } | null {
+/** local: this list is only districts' own staff records, so those may fill it. Elsewhere they'd mix medians into averages. */
+export function paidOf(d: District, f: Filters, detail: Detail | null, local = false): { r: PaidRole } | null {
   if (detail) {
     const r = detail[d.i]?.[isTeacher(f.role) ? f.grades : ""];
     return r ? { r } : null;
   }
   if (detailCode(f)) return null;
-  const role = staffRole(f.role), r = role && (d.a?.[role] ?? d.l?.a?.[role]);
+  const role = staffRole(f.role), r = role && (d.a?.[role] ?? (local ? d.l?.a?.[role] : undefined));
   return r ? { r } : null;
 }
 
@@ -133,8 +134,8 @@ export function paidCells(r: PaidRole, degree: Filters["degree"]) {
   const cells = r[same[degree] ?? (degree as PaidDegree)];
   return cells && { cells, exact: !same[degree] };
 }
-export function paidFigure(d: District, f: Filters, exp: number, detail: Detail | null = null, bands = BANDS): Figure | null {
-  const paid = paidOf(d, f, detail);
+export function paidFigure(d: District, f: Filters, exp: number, detail: Detail | null = null, bands = BANDS, local = false): Figure | null {
+  const paid = paidOf(d, f, detail, local);
   const got = paid && paidCells(paid.r, f.degree);
   const cell: PaidCell | undefined = got?.cells[bandOf(exp, bands)];
   if (!got || !cell) return null;
@@ -169,7 +170,7 @@ export function offers(s: StateData, f: Filters, detail: Detail | null = null): 
     p.b.forEach((v, i) => { if (v != null) steps[i]++; });
   }
   for (const d of s.districts) {
-    const a = paidOf(d, f, detail)?.r;
+    const a = paidOf(d, f, detail, isLocal(s, f))?.r;
     if (!a) continue;
     paid++;
     const cells = paidCells(a, f.degree)?.cells; // some states split by years or by education, never both
@@ -256,8 +257,8 @@ export function view(s: StateData, f: Filters, detail: Detail | null = null): Vi
     if (c) place = place.filter((d) => d.x != null && d.y != null && miles(c[0], c[1], d.x, d.y) <= NEAR_MILES);
   } else if (f.county) place = place.filter((d) => d.c === f.county);
   const found = place.flatMap((d) => {
-    const fig = kind === "posted" ? postedFigure(role ? d.p?.[role] : undefined, exp, f.degree) : paidFigure(d, f, exp, detail, bands);
-    if (fig && kind === "paid" && s.est) fig.guess = true;
+    const fig = kind === "posted" ? postedFigure(role ? d.p?.[role] : undefined, exp, f.degree) : paidFigure(d, f, exp, detail, bands, isLocal(s, f));
+    if (fig && kind === "paid" && s.est && !isLocal(s, f)) fig.guess = true;
     if (fig && kind === "paid") fig.year = paidSource(s, d, f).y;
     return fig && fig.pay >= f.min ? [{ d, f: fig }] : [];
   });
