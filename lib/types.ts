@@ -44,6 +44,8 @@ export type StateData = {
   /** Where paid figures come from staff records, what the state publishes itself. only: roles the records don't name. */
   own?: { kind: "median" | "average"; y: string; note: string; url: string; only: Role[] };
   est?: 1; // paid figures are worked out from federal finance data
+  roles?: Partial<Record<Role, StatePay>>; // statewide figures somebody else reports for other jobs
+  from?: Partial<Record<Role, { y: string; url: string; note: string }>>; // jobs whose district figures have their own source
   avg?: StatePay; // the statewide figure, where it isn't worked out from the districts below
   bands?: Band[]; // where the state groups years its own way
   statewide?: Partial<Record<StaffRole, Posted & { n: string }>>;
@@ -70,9 +72,11 @@ export type RolePlaces = {
   pay: Partial<Record<Role, Record<string, Record<string, PaidCell>>>>;
   /** states that publish their own figure for the role, with no records behind it */
   published: Partial<Record<Role, string[]>>;
+  /** role, then state: figures the state or a survey gives, which can't be ranked with records */
+  stated: Partial<Record<Role, Record<string, StatePay>>>;
 };
-/** Our own state figure, or by "state", one somebody else reports: who (w), what it covers (note) and its page (u). y: first and last school year. n: 0 when nobody says. g: a rougher estimate. x: extra pay is included. */
-export type StatePay = { v: number; y: string[]; n: number; by: "teachers" | "districts" | "state"; g?: 1; x?: 1; w?: string; note?: string; u?: string };
+/** Our own state figure, or by "state", one somebody else reports: who (w), what it covers (note) and its page (u). y: first and last school year. n: 0 when nobody says. g: a rougher estimate. x: extra pay is included. m: a median, not an average. */
+export type StatePay = { v: number; y: string[]; n: number; by: "teachers" | "districts" | "state"; g?: 1; x?: 1; m?: 1; w?: string; note?: string; u?: string };
 export type StateRow = { n: string; a: string; avg?: StatePay; st?: StatePay; posted: number; paid: number; total: number };
 /** name, state, id, city, lon, lat, schools */
 export type IndexRow = [string, string, string, string, number | null, number | null, number];

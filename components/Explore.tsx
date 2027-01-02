@@ -3,12 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import stateRows from "@/public/data/states.json";
 import { flat } from "@/lib/ask";
 import { loadCounties, loadDetail, loadIndex, loadPlaces, loadSchools, loadState, type Counties } from "@/lib/load";
-import { bandOf, bandsOf, bandText, bandWords, DEFAULTS, DEGREES, detailCode, GRADES, isTeacher, ownFigure, paidKind, paidSource, postedFigure, RAMP, rolePlaces, ROLE_GROUPS, ROLES, staffRole, STEPS, stepText, stepWords, THIRDS, usd, view as build, yearIn, yearRange, yearText } from "@/lib/pay";
-import type { Detail, FilterKey, Filters, Grades, PlaceIndex, Role, RolePlaces, SchoolRow, StateData, StateRow } from "@/lib/types";
+import { bandOf, bandsOf, bandText, bandWords, DEFAULTS, DEGREES, detailCode, GRADES, isTeacher, ownFigure, paidKind, paidSource, postedFigure, RAMP, rolePlaces, statedPlaces, ROLE_GROUPS, ROLES, staffRole, STEPS, stepText, stepWords, THIRDS, usd, view as build, yearIn, yearRange, yearText } from "@/lib/pay";
+import type { Detail, FilterKey, Filters, Grades, PlaceIndex, Role, RolePlaces, SchoolRow, StateData, StatePay, StateRow } from "@/lib/types";
 import { search } from "@/lib/search";
 import { fromQuery, toQuery } from "@/lib/url";
 import District from "./District";
-import { DistrictCard, StateCard } from "./Card";
+import { DistrictCard, PlaceCard, type Brief } from "./Card";
 import Finder, { type Choice } from "./Finder";
 import { Chevron, SearchIcon } from "./Icons";
 import Results, { type Row } from "./Results";
@@ -148,6 +148,11 @@ export default function Explore() {
   const loadRoles = useCallback(() => { setBroken(false); loadPlaces().then(setRoles, () => setBroken(true)); }, []);
   useEffect(() => { if (wantRoles) loadRoles(); }, [wantRoles, loadRoles]);
   const found = useMemo(() => (byRole && roles ? rolePlaces(roles, f) : null), [byRole, roles, f]);
+  const others = useMemo(() => (byRole && roles ? statedPlaces(roles, f, nameOf) : []), [byRole, roles, f]);
+  const stated = useMemo(() => Object.fromEntries(others.map(({ a, p }) => [a, p])), [others]);
+  const rest = useMemo<Row[]>(() => others.map(({ a, p }) => ({
+    id: a, name: nameOf(a), pay: p.v, guess: !!p.g, lo: null, hi: null, sub: [p.w, yearRange(p.y), p.m && "median", p.x && "includes extra pay"].filter(Boolean).join(" · "),
+  })), [others]);
   const figures = useMemo(() => (byRole ? Object.fromEntries((found ?? []).map(({ place, cell }) => [place.id, { id: place.id, name: place.n, pay: cell[0] }])) : undefined), [byRole, found]);
   const rows = useMemo<Row[]>(() => {
     if (byRole) return (found ?? []).map(({ place, cell }) => ({
@@ -188,9 +193,43 @@ export default function Explore() {
   }, [us, byRole, roles, pickPlace, pickState, open]);
   const page = f.open ? state?.districts.find((d) => d.i === f.open) : undefined;
   const chosen = state?.districts.find((d) => d.i === selected);
-  const chosenState = us ? ALL.find((s) => s.a === selected) : undefined;
+  /** What the national map says about a state or city, in its label and in full on its card. */
+  const about = useCallback((id: string) => {
+    const s = ALL.find((x) => x.a === id), hit = found?.find((x) => x.place.id === id), name = hit?.place.n ?? s?.n ?? id;
+    if (byRole) {
+      const c = hit?.cell, p = stated[id];
+      if (!c && p) return { name, pay: (p.g ? "≈ " : "") + usd(p.v), sub: [p.w, yearRange(p.y), p.x && "includes extra pay"].filter(Boolean).join(" · ") };
+      return { name, pay: c && usd(c[0]), sub: hit ? [c![1] != null && `${c![1].toLocaleString("en-US")} staff`, yearText(hit.place.y), hit.place.x && "includes extra pay"].filter(Boolean).join(" · ") : s && roles?.published[f.role]?.includes(s.a) ? "No statewide figure. Open it to see pay by district." : `No ${jobText(f)} pay yet` };
+    }
+    const p = s?.[f.metric];
+    return { name, pay: p && (p.g ? "≈ " : "") + usd(p.v), sub: p ? [p.w ?? `${p.n.toLocaleString("en-US")} ${p.n === 1 ? p.by.slice(0, -1) : p.by}`, yearRange(p.y), p.x && "includes extra pay"].filter(Boolean).join(" · ") : `No ${f.metric === "avg" ? "average" : "starting pay"} yet` };
+  }, [byRole, found, f, roles, stated]);
+  const tip = useCallback((id: string) => { const x = about(id); return { title: x.name, pay: x.pay, sub: x.sub }; }, [about]);
+  const brief = useMemo<Brief | null>(() => {
+    const s = ALL.find((x) => x.a === selected), hit = found?.find((x) => x.place.id === selected);
+    if (!us || (!s && !hit)) return null;
+    const x = about(selected), out: Brief = { title: x.name, sub: x.sub, lines: [] };
+    if (byRole) {
+      if (hit) out.lines.push(`The median ${jobText(f)} is paid ${x.pay}.${hit.cell[2] ? ` The middle half are paid ${usd(hit.cell[2])} to ${usd(hit.cell[3]!)}.` : ""}`);
+      const p = stated[selected];
+      if (!hit && p) {
+        out.lines.push(`The ${p.m ? "median" : "average"} ${jobText(f)} is paid ${p.g ? "about " : ""}${usd(p.v)}. ${p.note ?? ""}`);
+        out.source = p.u;
+      }
+      if (hit?.place.d) out.go = { label: `Open ${x.name}`, on: () => pickPlace(`district|${hit.place.a}|${hit.place.d}`) };
+    } else if (s) {
+      const say = (p: NonNullable<StateRow["avg"]>) => `${p.g ? "about " : ""}${usd(p.v)}`;
+      if (s.avg) out.lines.push(`Teachers average ${say(s.avg)}${f.metric === "st" ? ` (${yearRange(s.avg.y)})` : ""}.${s.avg.note ? ` ${s.avg.note}` : ""}`);
+      if (s.st) out.lines.push(`New teachers start at ${say(s.st)} on average${f.metric === "avg" ? ` (${yearRange(s.st.y)} schedules)` : ""}.`);
+      out.source = s.avg?.u;
+    }
+    if (!out.go && s && (s.total || s.a === "NC")) out.go = { label: `Open ${s.n}`, on: () => pickPlace(`state|${s.a}`) };
+    return out;
+  }, [selected, found, us, about, byRole, f, pickPlace, stated]);
   const cardRef = useCallback((el: HTMLDivElement | null) => setCardHeight(el ? el.offsetHeight + 24 : 0), []);
 
+  const toggle = useCallback((id: string) => setSelected((was) => (was === id ? "" : id)), []);
+  const narrowed = !!(f.near || f.county || f.district || f.school);
   const ring = (...keys: FilterKey[]) => (keys.some((k) => said.includes(k)) ? " ringed" : "");
   const place = us ? "All states" : f.district && !f.school ? (state?.districts.find((d) => d.i === f.district)?.n ?? nameOf(f.loc)) : f.near ? `Near ${f.near}, ${f.loc}` : f.county ? `${f.county}, ${f.loc}` : nameOf(f.loc);
   const wide = v?.kind === "paid" ? (state?.districts.some((d) => v.hits.length > 0 && paidKind(state, f, extra) === "median" && (d.a?.teacher?.a?.All?.length ?? 0) > 2) ? "Middle half of staff" : v.offers.bands.some(Boolean) ? "Lowest to highest band" : "") : rows.some((r) => r.hi != null) ? "Start to top" : "";
@@ -199,10 +238,10 @@ export default function Explore() {
   const sw = v?.kind === "posted" && onSchedule ? state?.statewide?.[onSchedule] : undefined;
   const swPay = sw && v ? postedFigure(sw, v.exp, f.degree) : null;
 
-  const count = byRole ? (found ? `${rows.length} ${rows.length === 1 ? "place" : "places"}` : "") : us
+  const count = byRole ? (found ? `${rows.length + rest.length} ${rows.length + rest.length === 1 ? "place" : "places"}` : "") : us
     ? `${rows.filter((r) => r.id !== "DC").length} ${rows.length === 1 ? "state" : "states"}${rows.some((r) => r.id === "DC") ? " and DC" : ""}`
     : v ? `${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "district" : "districts"}` : "";
-  const legend = byRole ? [{ c: RAMP[2], t: "Has figures" }, { c: "#fff", t: "None yet" }] : us
+  const legend = byRole ? [{ c: RAMP[2], t: rest.length ? "Staff records" : "Has figures" }, ...(rest.length ? [{ c: RAMP[0], t: "Reported or estimated" }] : []), { c: "#fff", t: rest.length ? "No statewide figure" : "None yet" }] : us
     ? (f.metric === "avg" ? ["Under $60k", "$60k", "$66k", "$74k", "$86k+"] : ["Under $43k", "$43k", "$46k", "$49k", "$54k+"]).map((t, i) => ({ c: RAMP[i], t }))
     : [{ c: THIRDS[2], t: "Top third" }, { c: THIRDS[1], t: "Middle" }, { c: THIRDS[0], t: "Lower" }];
 
@@ -210,11 +249,11 @@ export default function Explore() {
   const job = jobText(f);
   /** This state has no figure for the exact job asked for. */
   const missing = !!v && v.kind === "paid" && !v.offers.paid && !!code;
-  if (byRole) empty = !found || rows.length ? "" : f.min ? "Nowhere we have pays that much. Lower the amount." : `No place we have reports ${job} pay from staff records yet.`;
-  else if (missing) empty = `No ${job} pay for ${nameOf(f.loc)} yet. ${together(state!, f) || (state!.districts.some((d) => d.a) && teacherOnly ? "Its paid figures cover all teachers together." : "")}`.trim();
+  if (byRole) empty = !found || rows.length || rest.length ? "" : f.min ? "Nowhere we have pays that much. Lower the amount." : `No place we have reports ${job} pay from staff records yet.`;
+  else if (missing) empty = `No ${job} pay ${state!.roles?.[f.role] ? "by district " : ""}for ${nameOf(f.loc)} yet. ${together(state!, f) || (state!.districts.some((d) => d.a) && teacherOnly ? "Its paid figures cover all teachers together." : "")}`.trim();
   else if (!rows.length && (us || v)) {
     if (us) empty = "No state averages that much. Lower the amount.";
-    else if (!v!.offers.posted && !v!.offers.paid) empty = `We don't have ${ROLES[f.role].toLowerCase()} pay for ${nameOf(f.loc)} yet.`, empty = [empty, together(state!, f)].join(" ").trim();
+    else if (!v!.offers.posted && !v!.offers.paid) empty = `We don't have ${ROLES[f.role].toLowerCase()} pay ${state!.roles?.[f.role] || (f.role === "teacher" && state!.avg) ? "by district " : ""}for ${nameOf(f.loc)} yet.`, empty = [empty, together(state!, f)].join(" ").trim();
     else if (f.min) empty = "Nothing here pays that much. Lower the amount or add years.";
     else if (!swPay) empty = "No figure here for these filters yet. Try fewer of them.";
   }
@@ -266,20 +305,20 @@ export default function Explore() {
                     <button type="button" aria-pressed={v.exp < 0} disabled={!v.offers.all} onClick={() => change({ exp: -1 })}>All</button>
                     {bandsOf(state).map((b, i) => <button key={b} type="button" aria-pressed={v.exp >= 0 && bandOf(v.exp, bandsOf(state)) === b} disabled={!v.offers.bands[i]} onClick={() => change({ exp: yearIn(b) })}>{bandText(b)}</button>)}
                   </>
-                ) : STEPS.map((y, i) => <button key={y} type="button" aria-pressed={y === (v?.exp ?? f.exp)} disabled={!!v && !v.offers.steps[i]} onClick={() => change({ exp: y })}>{stepText(y)}</button>)}
+                ) : STEPS.map((y, i) => <button key={y} type="button" aria-pressed={y === (v?.exp ?? (f.exp < 0 ? 10 : f.exp))} disabled={!!v && !v.offers.steps[i]} onClick={() => change({ exp: y })}>{stepText(y)}</button>)}
               </div>
             </div>
           )}
         </div>
         <div className="split">
-          <section aria-label="Map" className="map">
-            {us ? <UsMap states={ALL} metric={f.metric} min={teacherOnly ? f.min : 0} figures={figures} onPick={open} />
-              : state && v ? <StateMap key={f.loc} name={nameOf(f.loc)} counties={data!.c} districts={state.districts} view={v} focus={[f.near, f.county, f.district].join("|")} selected={selected} cardHeight={cardHeight} onPick={setSelected} />
+          <section aria-label="Map" className="map" onKeyDown={(e) => { if (e.key === "Escape") setSelected(""); }}>
+            {us ? <UsMap states={ALL} metric={f.metric} min={teacherOnly ? f.min : 0} figures={figures} stated={stated} tip={tip} selected={selected} cardHeight={cardHeight} onPick={toggle} />
+              : state && v ? <StateMap key={f.loc} name={nameOf(f.loc)} counties={data!.c} districts={state.districts} view={v} focus={[f.near, f.county, f.district].join("|")} selected={selected} county={f.county} cardHeight={cardHeight} onPick={setSelected} onCounty={(c) => pickPlace(c ? `county|${f.loc}|${c}` : `state|${f.loc}`)} onState={(n) => { const s = ALL.find((x) => x.n === n); if (s) pickState(s.a); }} />
                 : broken ? <p className="wait">{nameOf(f.loc)} didn&rsquo;t load. <button type="button" className="link" onClick={() => { loadPlace(f.loc); loadMore(); }}>Try again</button></p> : <p className="wait">Loading {nameOf(f.loc)}</p>}
-            {!us && <button type="button" className="btn-line back" onClick={() => pickPlace("state|us")}>All states</button>}
+            {!us && <button type="button" className="btn-line back" onClick={() => pickPlace(narrowed ? `state|${f.loc}` : "state|us")}>{narrowed ? `All of ${f.loc === "DC" ? "DC" : nameOf(f.loc)}` : "All states"}</button>}
             <div className="legend">{legend.map((g) => <span key={g.t}><i style={{ background: g.c }} />{g.t}</span>)}</div>
             {chosen && v && state && <DistrictCard ref={cardRef} d={chosen} f={f} detail={extra} view={v} state={state} onClose={() => setSelected("")} onOpen={() => open(chosen.i)} />}
-            {chosenState && <StateCard s={chosenState} onClose={() => setSelected("")} />}
+            {brief && <PlaceCard key={selected} ref={cardRef} b={brief} onClose={() => setSelected("")} />}
           </section>
           <section aria-label="Results" className="results">
             <div className="results-head">
@@ -295,11 +334,12 @@ export default function Explore() {
               <a className="statewide" href={sw.u} target="_blank" rel="noreferrer"><span>{sw.n}<small>{yearText(sw.y)}, {stepWords(v.exp).toLowerCase()}</small></span><b className="num">{swPay.guess ? "≈ " : ""}{usd(swPay.pay)}</b></a>
             )}
             {state?.avg && f.role === "teacher" && !f.grades && !f.school && (
-              <a className="statewide" href={state.avg.u} target="_blank" rel="noreferrer"><span>Statewide average<small>{state.avg.w}, {yearRange(state.avg.y)}. {state.avg.note}</small></span><b className="num">{state.avg.g ? "≈ " : ""}{usd(state.avg.v)}</b></a>
+              <Statewide p={state.avg} />
             )}
+            {state?.roles?.[f.role] && !f.degree && !f.school && !f.district && <Statewide p={state.roles[f.role]!} />}
             {byRole && !found && <p className="empty">{broken ? <>These figures didn&rsquo;t load. <button type="button" className="link" onClick={loadRoles}>Try again</button></> : "Loading"}</p>}
-            {empty ? <p className="empty">{empty}</p> : rows.length > 0 && (
-              <Results rows={rows} selected={selected} onPick={pickRow}
+            {empty ? <p className="empty">{empty}</p> : rows.length + rest.length > 0 && (
+              <Results rows={rows} rest={us ? rest : undefined} selected={selected} onPick={pickRow}
                 columns={byRole ? ["Place", "Median", "Middle half of staff"] : us ? ["State", f.metric === "avg" ? "Average" : "Starting",  ""] : ["District", v!.kind === "posted" ? stepWords(v!.exp) : bandWords(bandOf(v!.exp, bandsOf(state))), wide]} />
             )}
             {missing && (
@@ -346,12 +386,18 @@ function jobText(f: Filters) {
   return f.grades && isTeacher(f.role) ? `${GRADES[f.grades] === GRADES.prek ? "pre-K and K" : GRADES[f.grades].toLowerCase()} ${job}` : job;
 }
 
+/** A statewide figure somebody else reports, with who and what it covers. */
+function Statewide({ p }: { p: StatePay }) {
+  return <a className="statewide" href={p.u} target="_blank" rel="noreferrer"><span>Statewide {p.m ? "median" : "average"}<small>{p.w}, {yearRange(p.y)}. {p.note}</small></span><b className="num">{p.g ? "≈ " : ""}{usd(p.v)}</b></a>;
+}
+
 function RoleFoot({ f, roles, years, onPick }: { f: Filters; roles: RolePlaces; years: string[]; onPick: (a: string) => void }) {
-  const others = roles.published[f.role] ?? [];
+  const said = roles.stated[f.role] ?? {}, others = (roles.published[f.role] ?? []).filter((a) => !said[a]), more = statedPlaces(roles, f, nameOf);
   return (
     <p className="foot">
-      Worked out from individual staff records, for all years taught. Open a place for its source.{new Set(years).size > 1 && ` School years run from ${yearRange(years)}, so some of the gap between places is timing.`}
-      {others.length > 0 && <> These states publish only their own averages or medians for this job, so they aren&rsquo;t ranked here: {others.map((a, i) => <span key={a}>{i > 0 && ", "}<button type="button" className="link" onClick={() => onPick(a)}>{nameOf(a)}</button></span>)}.</>}
+      {more.length ? "Ranked places are" : "Worked"}{more.length ? " worked" : ""} out from individual staff records, for all years taught. Open a place for its source.{new Set(years).size > 1 && ` School years run from ${yearRange(years)}, so some of the gap between places is timing.`}
+      {more.length > 0 && " The rest are figures a state or a survey gives, and each counts pay its own way."}{more.some((x) => x.p.w?.startsWith("Census")) && " ≈ is an estimate. Where we could check Census estimates against staff records, most were close, but one for nurses was 20% low."}
+      {others.length > 0 && <> These states publish this job&rsquo;s pay by district, with no statewide figure: {others.map((a, i) => <span key={a}>{i > 0 && ", "}<button type="button" className="link" onClick={() => onPick(a)}>{nameOf(a)}</button></span>)}.</>}
     </p>
   );
 }

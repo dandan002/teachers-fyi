@@ -1,7 +1,7 @@
 "use client";
 import { forwardRef } from "react";
 import { bandOf, bandsOf, bandText, DEGREES, kay, paidCells, paidOf, postedFigure, paidKind, ownFigure, paidSource, postedLane, RAMP, ROLES, staffRole, STEPS, stepText, usd, yearText, type View } from "@/lib/pay";
-import type { Detail, District, Filters, StateData, StateRow } from "@/lib/types";
+import type { Detail, District, Filters, StateData } from "@/lib/types";
 import { Close } from "./Icons";
 
 type Bar = { v: number | null; t: string; on: boolean };
@@ -62,14 +62,19 @@ export const DistrictCard = forwardRef<HTMLDivElement, { d: District; f: Filters
   },
 );
 
-export function StateCard({ s, onClose }: { s: StateRow; onClose: () => void }) {
+/** A state or city picked on the national map. */
+export type Brief = { title: string; sub: string; lines: string[]; source?: string; go?: { label: string; on: () => void } };
+export const PlaceCard = forwardRef<HTMLDivElement, { b: Brief; onClose: () => void }>(function PlaceCard({ b, onClose }, ref) {
   return (
-    <div className="card">
+    <div className="card place" ref={ref} role="region" aria-label={b.title}>
       <button type="button" className="card-x" aria-label="Close" onClick={onClose}><Close /></button>
       <div className="card-text">
-        <h2>{s.n}</h2>
-        {s.avg ? <><p className="mute">{s.avg.w}, {yearText(s.avg.y[0])}</p><p>Teachers average {s.avg.g ? "about " : ""}{usd(s.avg.v)}. {s.avg.note}</p><p><a href={s.avg.u} target="_blank" rel="noreferrer">Source</a></p></> : <p className="mute">No pay figures here yet</p>}
+        <h2>{b.title}</h2>
+        {b.sub && <p className="mute">{b.sub}</p>}
+        {b.lines.map((t) => <p key={t}>{t}</p>)}
+        {b.source && <p><a href={b.source} target="_blank" rel="noreferrer">Source</a></p>}
       </div>
+      {b.go && <button type="button" className="btn-ink" onClick={b.go.on}>{b.go.label}</button>}
     </div>
   );
-}
+});

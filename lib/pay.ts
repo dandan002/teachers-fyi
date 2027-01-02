@@ -1,7 +1,9 @@
-import type { Band, Degree, Detail, District, Filters, Grades, PaidCell, PaidDegree, PaidRole, Posted, Role, RolePlace, RolePlaces, StaffRole, StateData, Subject } from "./types";
+import type { Band, Degree, Detail, District, Filters, Grades, PaidCell, PaidDegree, PaidRole, Posted, Role, RolePlace, RolePlaces, StaffRole, StateData, StatePay, Subject } from "./types";
 
+/** No years picked: see yearsFor. */
+export const ANY_YEARS = -2;
 export const DEFAULTS: Filters = {
-  loc: "us", near: "", county: "", district: "", school: "", role: "teacher", grades: "", degree: "", min: 0, exp: 10, kind: "", metric: "avg", open: "",
+  loc: "us", near: "", county: "", district: "", school: "", role: "teacher", grades: "", degree: "", min: 0, exp: ANY_YEARS, kind: "", metric: "avg", open: "",
 };
 
 const SUBJECTS: Record<Subject, string> = {
@@ -25,6 +27,8 @@ export const isTeacher = (r: Role) => r === "teacher" || Object.hasOwn(SUBJECTS,
 export const paidKind = (s: StateData, f: Filters, detail: Detail | null) => (detail && s.detail?.[f.role]) || s.kind;
 /** Year, link and note behind a paid figure. */
 export function paidSource(s: StateData, d: District | undefined, f: Filters) {
+  const from = s.from?.[f.role];
+  if (from) return from;
   if (s.own?.only.includes(f.role)) return { y: s.own.y, url: s.own.url, note: s.own.note };
   return { y: d?.ay ?? "", url: d?.au ?? s.paidUrl, note: d?.an ?? s.paidNote };
 }
@@ -228,12 +232,18 @@ export function thirdOf(sorted: number[]): (pay: number) => 0 | 1 | 2 {
   };
 }
 
+/** With no years picked, schedules open at ten years, and paid figures for one job or grade cover all years, as they do nationally. */
+function yearsFor(f: Filters, kind: "posted" | "paid") {
+  if (f.exp >= 0) return f.exp;
+  return kind === "posted" || (f.exp === ANY_YEARS && f.role === "teacher" && !f.grades) ? 10 : -1;
+}
+
 export function view(s: StateData, f: Filters, detail: Detail | null = null): View {
   const o = offers(s, f, detail);
   const kind = pickKind(f, o, !!detail);
-  const role = staffRole(f.role), bands = bandsOf(s), years = f.exp < 0 ? DEFAULTS.exp : f.exp;
-  const exp = kind === "posted" ? nearest(f.exp, STEPS, o.steps)
-    : f.exp < 0 && o.all ? -1 : o.bands[bands.indexOf(bandOf(years, bands))] ? years : nearest(years, bands.map(yearIn), o.bands);
+  const role = staffRole(f.role), bands = bandsOf(s), want = yearsFor(f, kind), years = want < 0 ? 10 : want;
+  const exp = kind === "posted" ? nearest(want, STEPS, o.steps)
+    : want < 0 && o.all ? -1 : o.bands[bands.indexOf(bandOf(years, bands))] ? years : nearest(years, bands.map(yearIn), o.bands);
   let place = s.districts;
   if (f.district) place = place.filter((d) => d.i === f.district);
   else if (f.near) {
@@ -265,4 +275,10 @@ export const THIRDS = [RAMP[0], RAMP[2], RAMP[4]];
 export function yearRange(years: string[]) {
   const u = [...new Set(years.filter(Boolean))].sort();
   return u.length < 2 ? yearText(u[0] ?? "") : `${yearText(u[0])} to ${yearText(u[u.length - 1])}`;
+}
+
+/** Figures a state or a survey gives for this role, A to Z. They aren't ranked: each counts pay its own way. */
+export function statedPlaces(p: RolePlaces, f: Filters, names: (a: string) => string): { a: string; p: StatePay }[] {
+  if (f.degree || f.grades) return [];
+  return Object.entries(p.stated[f.role] ?? {}).filter(([, s]) => s.v >= f.min).map(([a, s]) => ({ a, p: s })).sort((a, b) => names(a.a).localeCompare(names(b.a)));
 }

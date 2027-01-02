@@ -579,7 +579,65 @@ def own_averages(D):
     return out
 
 
-def by_place(district_of, detail):
+ROLE_WHO = json.loads((ROOT / "scripts/role-sources.json").read_text())   # source, or source/role or source/year -> the same three
+
+
+def role_code(role):
+    return STAFF.get(role) or (role if role in ROLES and role != "teacher" else None)
+
+
+def about_source(r):
+    """Who reports a figure for a role and what it covers. An unknown source stops the build, so none goes unlabelled."""
+    for key in (f"{r['source_id']}/{r['role']}", f"{r['source_id']}/{r['school_year']}", r["source_id"]):
+        if key in ROLE_WHO:
+            who, note, *guess = ROLE_WHO[key]
+            break
+    else:
+        sys.exit(f"No words for source {r['source_id']} in scripts/role-sources.json")
+    if "{people}" in note:                   # twice the survey's standard error
+        people, error = re.search(r"from ([\d,]+) people", r["basis"]), re.search(r"standard error of the average \$([\d,]+)", r["basis"])
+        note = note.format(people=f"{int(people[1].replace(',', '')):,} people", margin=f"${round(2 * int(error[1].replace(',', '')), -2):,}")
+    return who, note, bool(guess)
+
+
+def role_averages():
+    """role -> state -> a statewide figure somebody else reports for a job other than teacher. Shown, never ranked."""
+    out, file = defaultdict(dict), SRC / "records/incoming/role-state-averages.csv"
+    for r in rows(file) if file.exists() else ():
+        code, base, middle = role_code(r["role"]), num(r["average_pay"]), num(r["median_pay"])
+        v = base or num(r["average_total"]) or middle
+        if not code or not v or r["state"] not in STATE_NAMES:
+            sys.exit(f"Can't read this statewide figure: {r}")
+        who, note, guess = about_source(r)
+        out[code][r["state"]] = {"v": round(v), "y": [r["school_year"]], "n": 0, "by": "state", "w": who, "note": note, "u": r["page_url"],
+                                 **({"g": 1} if guess else {}), **({"x": 1} if not base and num(r["average_total"]) else {}), **({"m": 1} if v == middle and not base else {})}
+    return out
+
+
+SAME = {("MD", "Baltimore"): "Baltimore County", ("MD", "SEED School"): "SEED"}   # how the other Maryland file names them
+
+
+def role_districts(D, detail, detail_kind, agency):
+    """District averages for jobs the state's main file leaves out. Returns state -> role -> where they come from."""
+    source, file = defaultdict(dict), SRC / "records/incoming/role-district-averages.csv"
+    for r in rows(file) if file.exists() else ():
+        code, v = role_code(r["role"]), num(r["average_pay"]) or num(r["average_total"])
+        if not code or not v:
+            sys.exit(f"Can't read this district figure: {r}")
+        did = SAME.get((r["state"], r["did"]), r["did"])
+        d, n = agency(r["state"], did, did if did != r["did"] else r["district"], r["county"], r["school_year"]), num(r["staff"]) or num(r["fte"])
+        cell = {"a": {"All": [round(v), round(n) if n else None]}}
+        if code in ROLES:
+            d.setdefault("a", {}).setdefault(code, cell)
+        else:
+            if detail_kind.setdefault((r["state"], code), "average") != "average":
+                sys.exit(f"{r['state']} already has medians for {code}")
+            detail[r["state"]][code].setdefault(d["i"], {"": cell})
+        source[r["state"]][code] = {"y": r["school_year"], "url": r["page_url"], "note": about_source(r)[1]}
+    return source
+
+
+def by_place(district_of, detail, D):
     """One figure per role and place, straight from the aggregates of individual records. Published averages are only named."""
     places, pay = {}, defaultdict(lambda: defaultdict(dict))
     for r in rows(AGGREGATES):
@@ -599,13 +657,17 @@ def by_place(district_of, detail):
         if "total" in r["pay_kind"]:
             places[id]["x"] = 1
         pay[code][" ".join(splits)][id] = [round(v), int(float(r["n"])), *([round(p25), round(p75)] if p25 and p75 and p25 < p75 else [])]
-    have = {code: {places[i]["a"] for i in by.get("", {})} for code, by in pay.items()}
+    have = {code: {places[i]["a"] for i in by.get("", {}) if i not in ("NYC", "CHI")} for code, by in pay.items()}
     published = defaultdict(list)
-    for a, codes in sorted(detail.items()):
-        for code in codes:
+    ranked = set(district_of.values())       # a city with its own row
+    for a, ds in sorted(D.items()):
+        plain = {code for i, d in ds.items() if i not in ranked for code in d.get("a", {})}
+        plain |= {code for code, by in detail.get(a, {}).items() if set(by) - ranked}
+        for code in sorted(plain):
             if code != "teacher" and a not in have.get(code, ()):
                 published[code].append(a)
-    return {"places": [places[i] for i in RECORDS if i in places], "pay": pay, "published": published}
+    stated = {code: {a: s for a, s in by.items() if a not in have.get(code, ())} for code, by in role_averages().items()}
+    return {"places": [places[i] for i in RECORDS if i in places], "pay": pay, "published": published, "stated": stated}
 
 
 def main():
@@ -659,6 +721,7 @@ def main():
         return d
 
     detail, detail_kind = assignments(agency, places)
+    role_source = role_districts(D, detail, detail_kind, agency)
     for r in rows(SRC / "official-2026-12/district-averages.csv"):
         if r["state"] in OWN and r["role"] == "teacher" and r["years_band"] in ("All", "") and (num(r["average_pay"]) or 0) >= PLAUSIBLE[0]:
             if OWN[r["state"]].setdefault("y", r["school_year"]) != r["school_year"]:
@@ -713,6 +776,8 @@ def main():
     (OUT / "d").mkdir(exist_ok=True)
     averages = own_averages(D)
     index, summary, counties = [], [], Counter()
+    chicago = next((d["i"] for d in D["IL"].values() if d["n"].startswith("Chicago Public Schools")), None)
+    roles = by_place({"NYC": NYC, "CHI": chicago, "DCPS": next(iter(D["DC"]))}, detail, D)
     _, towns = schools(places, D)
     dump = lambda p, o: p.write_text(json.dumps(o, separators=(",", ":"), ensure_ascii=False))
     for a, name in STATE_NAMES.items():
@@ -725,6 +790,11 @@ def main():
             meta["est"] = 1
         if averages[a].get("avg", {}).get("by") == "state":
             meta["avg"] = averages[a]["avg"]
+        said = {code: by[a] for code, by in sorted(roles["stated"].items()) if a in by}
+        if said:
+            meta["roles"] = said
+        if a in role_source:
+            meta["from"] = role_source[a]
         (OUT / "f").mkdir(exist_ok=True)
         if state_sheets[a]:                  # for districts that simply use the state's
             full[a]["*"] = {"s": state_sheets[a]}
@@ -743,8 +813,6 @@ def main():
         summary.append({"n": name, "a": a, **averages[a], "posted": np, "paid": na, "total": len(ds)})
         index += [[d["n"], a, d["i"], d.get("t", ""), d.get("x"), d.get("y"), d.get("z", 0)] for d in ds]
     dump(OUT / "states.json", summary)
-    chicago = next((d["i"] for d in D["IL"].values() if d["n"].startswith("Chicago Public Schools")), None)
-    roles = by_place({"NYC": NYC, "CHI": chicago, "DCPS": next(iter(D["DC"]))}, detail)
     dump(OUT / "places.json", roles)
     for a, ds in D.items():
         for d in ds.values():

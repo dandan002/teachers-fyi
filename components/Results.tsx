@@ -6,8 +6,10 @@ export type Row = { id: string; name: string; sub: string; also?: string; pay: n
 const FIRST = 50;
 
 /** The ranked list. Bars share one scale, so rows compare at a glance. */
-function Results({ rows, columns, selected, onPick, pinned }: {
+function Results({ rows, rest = [], columns, selected, onPick, pinned }: {
   rows: Row[];
+  /** Shown after the ranked ones, in their own order. */
+  rest?: Row[];
   columns: [string, string, string];
   selected: string;
   onPick: (id: string) => void;
@@ -55,6 +57,19 @@ function Results({ rows, columns, selected, onPick, pinned }: {
           ))}
         </tbody>
       </table>
+      {rest.length > 0 && (
+        <table>
+          <thead><tr><th scope="col">Not ranked, A to Z</th><th scope="col" className="right">Reported or estimated</th></tr></thead>
+          <tbody>
+            {rest.map((r) => (
+              <tr key={r.id} aria-selected={r.id === selected} onClick={() => onPick(r.id)}>
+                <th scope="row"><button type="button" className="link">{r.name}</button><div className="mute">{r.sub}</div></th>
+                <td className="right pay num">{r.guess && <span title="About. See the note under the list.">≈ </span>}{usd(r.pay)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       {shown.length < rows.length && <button type="button" className="btn-line more" onClick={() => setAll(true)}>Show all {rows.length.toLocaleString("en-US")}</button>}
     </div>
   );
