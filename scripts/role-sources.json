@@ -1,0 +1,16 @@
+{
+ "us-census-acs-pums-2024-5yr": ["Census survey estimate", "From the {people} who answered Census surveys from 2020 to 2024, in 2024 dollars, so it could be off by {margin} or more. Includes all wages.", 1],
+ "nces-ntps-2021-principals": ["Federal survey estimate", "From a federal survey of principals in 2020–21, rounded to $100.", 1],
+ "ia-condition-staff-2026": ["Reported by the state", "Full-time staff, including pay for other duties."],
+ "ia-condition-staff-2026/nurse": ["Reported by the state", "Full-time nurses without an education license, including pay for other duties."],
+ "ia-principals-2026": ["", "Average pay of full-time principals, including pay for other duties."],
+ "ks-principal-salaries-2026": ["Reported by the state", "Contract salary, without benefits."],
+ "md-analysis-salaries-2026": ["Reported by the state", "As of October 2025. Part-time pay is raised to full time, and 10, 11 and 12 month staff are counted together."],
+ "nm-school-leadership-2026": ["Read from a state chart", "From a presentation to the legislature that shows this only as a bar, so it is read to about the nearest $500.", 1],
+ "oh-air-2025": ["From a study for the state", "State staff records, without benefits. The study doesn't say how part-time pay is counted."],
+ "sd-staff-specialist-25": ["Reported by the state", "Full-time staff."],
+ "sd-staff-teaching-25": ["Reported by the state", "Full-time staff."],
+ "va-survey": ["Reported by the state", "Salary spending divided by full-time positions."],
+ "wy-recal-appendix-2025": ["From a report to the legislature", "From a draft report on school finance."],
+ "wy-recal-appendix-2025/2024": ["From a report to the legislature", "From a draft report on school finance that says 2024 without naming a school year."]
+}

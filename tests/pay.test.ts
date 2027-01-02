@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { bandOf, bandsOf, yearIn, DEFAULTS, GRADES, ROLES, nearest, ownFigure, paidSource, rolePlaces, thirdOf, usd, yearText, paidFigure, postedFigure, view, yearRange } from "@/lib/pay";
+import { bandOf, bandsOf, yearIn, DEFAULTS, GRADES, ROLES, nearest, ownFigure, paidSource, rolePlaces, thirdOf, usd, yearText, paidFigure, postedFigure, view, yearRange, statedPlaces } from "@/lib/pay";
 import { fromQuery, toQuery } from "@/lib/url";
 import { laneOf, payAt, rowFor, toggle } from "@/lib/schedule";
 import type { Detail, Full, Role, RolePlaces, StaffRole, StateRow, Sheet, District, StateData } from "@/lib/types";
@@ -134,7 +134,7 @@ test("the state's own figure sits beside staff records, each with its year", () 
 });
 test("one role across the country ranks only places with it, and extra pay last", () => {
   const place = (id: string, x?: 1) => ({ id, n: id, a: id, y: "2025-26", note: "", x });
-  const p = { places: [place("GA", 1), place("PA"), place("WA")], published: {}, pay: { sped: { "": { GA: [90000, 5], PA: [70000, 5], WA: [80000, 5] }, "d:m": { PA: [75000, 2] } } } } as RolePlaces;
+  const p = { places: [place("GA", 1), place("PA"), place("WA")], published: {}, stated: {}, pay: { sped: { "": { GA: [90000, 5], PA: [70000, 5], WA: [80000, 5] }, "d:m": { PA: [75000, 2] } } } } as RolePlaces;
   const ids = (patch: object) => rolePlaces(p, { ...DEFAULTS, role: "sped", ...patch }).map((r) => r.place.id);
   expect(ids({})).toEqual(["WA", "PA", "GA"]);
   expect(ids({ degree: "m" })).toEqual(["PA"]);
@@ -244,4 +244,30 @@ test("New York City shows once, citywide, with its own source", () => {
 
 test("Georgia's figures say they include extra pay", () => {
   expect(load("GA").paidNote).toMatch(/including extra pay/);
+});
+
+test("statewide figures for other jobs say who reports them, and never mix with the ranked ones", () => {
+  const p = JSON.parse(readFileSync("public/data/places.json", "utf8")) as RolePlaces;
+  for (const [role, by] of Object.entries(p.stated)) for (const [a, s] of Object.entries(by)) {
+    const id = `${role} ${a}`;
+    expect(s.w && s.note, id).toBeTruthy();
+    expect(s.u, id).toMatch(/^https:/);
+    expect(s.v, id).toBeGreaterThan(40000); expect(s.v, id).toBeLessThan(180000);
+    if (/survey/i.test(s.w!)) expect(s.g, id).toBe(1);
+    expect(rolePlaces(p, { ...DEFAULTS, role: role as Role }).some((r) => r.place.id === a), id).toBe(false);
+  }
+  expect(p.stated.principal!.AK.y).toEqual(["2020-21"]);
+  expect(statedPlaces(p, { ...DEFAULTS, role: "nurse", degree: "m" }, (a) => a)).toEqual([]);
+});
+
+test("Maryland's jobs land on its own districts, with their own source", () => {
+  const md = load("MD"), f = { ...DEFAULTS, loc: "MD", role: "counselor" as const };
+  expect(md.districts.length).toBe(25);
+  expect(view(md, f).hits.length).toBe(25);
+  expect(paidSource(md, undefined, f).note).toContain("October 2025");
+});
+
+test("Oregon's average is ours, from federal finance data, not its report card's", () => {
+  const or = (JSON.parse(readFileSync("public/data/states.json", "utf8")) as StateRow[]).find((s) => s.a === "OR")!;
+  expect(or.avg).toMatchObject({ by: "teachers", g: 1, x: 1, y: ["2022-23"] });
 });

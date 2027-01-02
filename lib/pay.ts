@@ -1,4 +1,4 @@
-import type { Band, Degree, Detail, District, Filters, Grades, PaidCell, PaidDegree, PaidRole, Posted, Role, RolePlace, RolePlaces, StaffRole, StateData, Subject } from "./types";
+import type { Band, Degree, Detail, District, Filters, Grades, PaidCell, PaidDegree, PaidRole, Posted, Role, RolePlace, RolePlaces, StaffRole, StateData, StatePay, Subject } from "./types";
 
 /** No years picked: see yearsFor. */
 export const ANY_YEARS = -2;
@@ -27,6 +27,8 @@ export const isTeacher = (r: Role) => r === "teacher" || Object.hasOwn(SUBJECTS,
 export const paidKind = (s: StateData, f: Filters, detail: Detail | null) => (detail && s.detail?.[f.role]) || s.kind;
 /** Year, link and note behind a paid figure. */
 export function paidSource(s: StateData, d: District | undefined, f: Filters) {
+  const from = s.from?.[f.role];
+  if (from) return from;
   if (s.own?.only.includes(f.role)) return { y: s.own.y, url: s.own.url, note: s.own.note };
   return { y: d?.ay ?? "", url: d?.au ?? s.paidUrl, note: d?.an ?? s.paidNote };
 }
@@ -273,4 +275,10 @@ export const THIRDS = [RAMP[0], RAMP[2], RAMP[4]];
 export function yearRange(years: string[]) {
   const u = [...new Set(years.filter(Boolean))].sort();
   return u.length < 2 ? yearText(u[0] ?? "") : `${yearText(u[0])} to ${yearText(u[u.length - 1])}`;
+}
+
+/** Figures a state or a survey gives for this role, A to Z. They aren't ranked: each counts pay its own way. */
+export function statedPlaces(p: RolePlaces, f: Filters, names: (a: string) => string): { a: string; p: StatePay }[] {
+  if (f.degree || f.grades) return [];
+  return Object.entries(p.stated[f.role] ?? {}).filter(([, s]) => s.v >= f.min).map(([a, s]) => ({ a, p: s })).sort((a, b) => names(a.a).localeCompare(names(b.a)));
 }

@@ -20,6 +20,8 @@ const TOP = path.bounds(STATES)[0][1], WIDE = 975, HIGH = path.bounds(STATES)[1]
 const CITIES: Record<string, { at: [number, number]; side: 1 | -1 }> = { NYC: { at: [-74, 40.7], side: 1 }, CHI: { at: [-87.65, 41.85], side: -1 }, DCPS: { at: [-77.03, 38.9], side: 1 } };
 /** Pay for one role in one place: a state by its letters, or a city. */
 export type Figure = { id: string; name: string; pay: number };
+/** A figure a state or survey gives, shown paler than those from records. */
+export type Stated = Record<string, { v: number; g?: 1 }>;
 const SHAPES = new Map(STATES.features.map((f) => {
   const b = path.bounds(f);
   return [f.properties.name, { d: path(f) ?? "", c: path.centroid(f), w: b[1][0] - b[0][0], h: b[1][1] - b[0][1] }];
@@ -31,8 +33,8 @@ const k = (v: number) => Math.round(v / 1000) + "k";
 const PILL: Size = [68, 26];
 
 /** figures: pay for one role, by place id, only where there is some. Without it, every state shows its teacher average. */
-function UsMap({ states, metric, min, figures, tip, selected, cardHeight, onPick }: {
-  states: StateRow[]; metric: "avg" | "st"; min: number; figures?: Record<string, Figure>; tip: (id: string) => Tip;
+function UsMap({ states, metric, min, figures, stated, tip, selected, cardHeight, onPick }: {
+  states: StateRow[]; metric: "avg" | "st"; min: number; figures?: Record<string, Figure>; stated?: Stated; tip: (id: string) => Tip;
   selected: string; cardHeight: number; onPick: (id: string) => void;
 }) {
   const box = useRef<HTMLDivElement>(null), svg = useRef<SVGSVGElement>(null);
@@ -67,8 +69,8 @@ function UsMap({ states, metric, min, figures, tip, selected, cardHeight, onPick
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, cardHeight, size]);
 
-  const value = (s: StateRow) => (figures ? figures[s.a]?.pay : s[metric]?.v);
-  const fill = (s: StateRow) => { const v = value(s); return !v ? "#fff" : figures ? RAMP[2] : v >= min ? RAMP[shade(v, metric)] : "#fff"; };
+  const value = (s: StateRow) => (figures ? figures[s.a]?.pay ?? stated?.[s.a]?.v : s[metric]?.v);
+  const fill = (s: StateRow) => { const v = value(s); return !v ? "#fff" : figures ? RAMP[figures[s.a] ? 2 : 0] : v >= min ? RAMP[shade(v, metric)] : "#fff"; };
   const say = (id: string) => { const x = tip(id); return [x.title, x.pay, x.sub].filter(Boolean).join(", "); };
   const acts = (id: string) => ({
     role: "button", tabIndex: 0, "aria-label": say(id), "aria-pressed": id === selected,
@@ -96,11 +98,16 @@ function UsMap({ states, metric, min, figures, tip, selected, cardHeight, onPick
   // Biggest states first, and no label on top of another.
   const labels: { s: StateRow; v?: number; x: number; y: number }[] = [];
   const half = figures ? 20 : 12.5;
+  const cities = Object.values(figures ?? {}).flatMap(({ id, name }) => {
+    const p = CITIES[id] && spot(id), long = !phone || t.k > 2 ? Math.max(name.length * 6.2, 44) + 11 : 8;
+    return p ? [{ y: p[1], from: p[0] - (CITIES[id].side < 0 ? long : 8), to: p[0] + (CITIES[id].side > 0 ? long : 8) }] : [];
+  });
   for (const s of [...states].sort((a, b) => (SHAPES.get(b.n)?.w ?? 0) - (SHAPES.get(a.n)?.w ?? 0))) {
     const g = SHAPES.get(s.n), v = value(s);
     if (!g || (figures && !v) || (pills && TINY.includes(s.a)) || g.w * scale < (figures ? 38 : 26) || g.h * scale < 22) continue;
     const [dx, dy] = NUDGE[s.a] ?? [0, 0], [x, y] = on([g.c[0] + dx, g.c[1] + dy]);
-    if (x < -40 || y < -40 || x > W + 40 || y > H + 40 || labels.some((l) => Math.abs(l.x - x) < half * 2 && Math.abs(l.y - y) < 22)) continue;
+    if (x < -40 || y < -40 || x > W + 40 || y > H + 40 || labels.some((l) => Math.abs(l.x - x) < half * 2 && Math.abs(l.y - y) < 22)
+      || (!figures?.[s.a] && cities.some((c) => Math.abs(c.y - y) < 22 && x + 14 > c.from && x - 14 < c.to))) continue;
     labels.push({ s, v, x, y });
   }
   const tipAt = over && over.id !== selected && (over.at ?? spot(over.id));
@@ -113,7 +120,7 @@ function UsMap({ states, metric, min, figures, tip, selected, cardHeight, onPick
           {[over?.id, selected].map((id, i) => id && ring(id) && <path key={i} d={ring(id)} className={i ? "st-ring on" : "st-ring"} />)}
         </g>
         {labels.map(({ s, v, x, y }) => (
-          <g key={s.a} className="st-label" transform={`translate(${x.toFixed(1)},${y.toFixed(1)})`}><text y={v ? -1 : 4} fontWeight={600}>{s.a}</text>{v && <text y={11}>{figures ? kay(v) : k(v)}</text>}</g>
+          <g key={s.a} className="st-label" transform={`translate(${x.toFixed(1)},${y.toFixed(1)})`}><text y={v ? -1 : 4} fontWeight={600}>{s.a}</text>{v && <text y={11}>{figures?.[s.a] ? kay(v) : (figures && stated?.[s.a]?.g ? "≈" : "") + k(v)}</text>}</g>
         ))}
         {figures && Object.values(figures).map((x) => {
           const city = CITIES[x.id], p = city && spot(x.id);
