@@ -81,7 +81,7 @@ path.st,.st-ring,.county-ring{vector-effect:non-scaling-stroke}
 .st-ring.on,.county-ring.on{stroke-width:2.5}
 .st-label{pointer-events:none;text-anchor:middle;font-size:11px;fill:var(--ink)}
 .city-dot{stroke:#fff;stroke-width:1.5}
-.city:hover .city-dot,.city:focus-visible .city-dot,.city.on .city-dot{stroke:var(--ink);stroke-width:2.5}
+.city:focus-visible .city-dot,.city.on .city-dot{stroke:var(--ink);stroke-width:2.5}
 .tip{position:absolute;z-index:3;pointer-events:none;display:flex;flex-direction:column;max-width:220px;padding:8px 12px;background:var(--surface);border-radius:12px;box-shadow:var(--shadow);font-size:13px;line-height:18px;text-align:center}
 .tip b{font-weight:600}
 .tip small{font-size:12px;line-height:16px;color:var(--mute)}

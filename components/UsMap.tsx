@@ -73,9 +73,15 @@ function UsMap({ states, metric, min, figures, stated, tip, selected, cardHeight
   const value = (s: StateRow) => (figures ? figures[s.a]?.pay ?? stated?.[s.a]?.v : s[metric]?.v);
   const fill = (s: StateRow) => { const v = value(s); return !v ? "#fff" : figures ? RAMP[figures[s.a] ? 2 : 0] : v >= min ? RAMP[shade(v, metric)] : "#fff"; };
   const say = (id: string) => { const x = tip(id); return [x.title, x.pay, x.sub].filter(Boolean).join(", "); };
+  /** City dots sit close together and their touch areas overlap, so the closest one to the pointer wins. */
+  const closest = (id: string, e: React.MouseEvent) => {
+    if (!CITIES[id] || !e.detail && e.type === "click") return id;   // pressed without a pointer
+    const r = box.current!.getBoundingClientRect(), far = (c: string) => { const p = spot(c)!; return Math.hypot(p[0] + r.left - e.clientX, p[1] + r.top - e.clientY); };
+    return Object.keys(figures ?? {}).filter((c) => CITIES[c]).reduce((best, c) => (far(c) < far(best) ? c : best), id);
+  };
   const acts = (id: string) => ({
     role: "button", tabIndex: 0, "aria-label": say(id), "aria-pressed": id === selected,
-    onClick: () => onPick(id),
+    onClick: (e: React.MouseEvent) => onPick(closest(id, e)),
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(id); } },
     onFocus: (e: React.FocusEvent<SVGElement>) => {
       if (!e.currentTarget.matches(":focus-visible")) return;
@@ -87,7 +93,7 @@ function UsMap({ states, metric, min, figures, stated, tip, selected, cardHeight
     onPointerMove: (e: React.PointerEvent) => {
       if (e.pointerType !== "mouse" || e.buttons) return setOver(null);
       const r = box.current!.getBoundingClientRect();
-      setOver({ id, at: [e.clientX - r.left, e.clientY - r.top] });
+      setOver({ id: closest(id, e), at: [e.clientX - r.left, e.clientY - r.top] });
     },
     onPointerLeave: () => setOver(null),
   });
@@ -132,7 +138,7 @@ function UsMap({ states, metric, min, figures, stated, tip, selected, cardHeight
         {figures && Object.values(figures).map((x) => {
           const city = CITIES[x.id], p = city && spot(x.id);
           return p && (
-            <g key={x.id} data-id={x.id} className={"st city" + (x.id === selected ? " on" : "")} transform={`translate(${p[0].toFixed(1)},${p[1].toFixed(1)})`} {...acts(x.id)}>
+            <g key={x.id} data-id={x.id} className={"st city" + (x.id === selected || x.id === over?.id ? " on" : "")} transform={`translate(${p[0].toFixed(1)},${p[1].toFixed(1)})`} {...acts(x.id)}>
               <circle r="16" fill="transparent" /><circle r="6.5" fill={RAMP[2]} className="city-dot" />
               {cities.some((c) => c.id === x.id && c.named) && <g className="st-label" style={{ textAnchor: city.side > 0 ? "start" : "end" }} transform={`translate(${city.side * 11},0)`}><text y={-1} fontWeight={600}>{x.name}</text><text y={11}>{kay(x.pay)}</text></g>}
             </g>

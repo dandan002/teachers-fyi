@@ -8,6 +8,7 @@ const states = load("states"), index = load("index");
 const run = (q: string) => ask(q, states, index, async (s) => load(`s/${s}`));
 
 const cases: [string, Partial<Filters>][] = [
+  ["Special ed near Pittsburgh, ten years in", { role: "sped", loc: "PA", near: "Pittsburgh", exp: 10 }],
   ["Special ed near Dallas, ten years in", { role: "sped", loc: "TX", near: "Dallas", exp: 10 }],
   ["Special ed near Dallas, ten years in, over $69k", { min: 69000, near: "Dallas" }],
   ["Which states pay new teachers best?", { loc: "us", metric: "st" }],
