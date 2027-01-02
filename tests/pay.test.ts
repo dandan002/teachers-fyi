@@ -208,6 +208,22 @@ test("Louisiana answers by years or by education, and says all years when asked 
   expect(view(la, { ...f, exp: 99 }).hits.length).toBe(69); // its last band, from 21 years up
 });
 
+test("a job with no years picked covers every district's staff, and plain teacher opens at ten years", () => {
+  const mn = load("MN"), nurse = { ...DEFAULTS, loc: "MN", role: "nurse" as const };
+  expect(view(mn, nurse).exp).toBe(-1);
+  expect(view(mn, nurse).hits.length).toBeGreaterThan(150);
+  expect(view(mn, { ...nurse, exp: 10 }).exp).toBe(10);
+  expect(view(load("TX"), { ...DEFAULTS, loc: "TX", kind: "paid" }).exp).toBe(10);
+  expect(view(load("TX"), { ...DEFAULTS, loc: "TX", kind: "posted", exp: -1 }).exp).toBe(10);
+});
+
+test("the national note names every state with its own figures for a job, New York beyond the city included", () => {
+  const { published } = JSON.parse(readFileSync("public/data/places.json", "utf8"));
+  for (const r of ["counselor", "librarian", "nurse"]) for (const a of ["TX", "DE", "ID"]) expect(published[r], r).toContain(a);
+  for (const r of ["nurse", "psychologist", "socialworker"]) expect(published[r], r).toContain("NY");
+  expect(published.nurse).not.toContain("MN");
+});
+
 test("New York answers by education and years together, in its own five-year groups", () => {
   const ny = load("NY"), f = { ...DEFAULTS, loc: "NY", kind: "paid" as const };
   expect(view(ny, f).exp).toBe(-1); // no education picked, so only all years

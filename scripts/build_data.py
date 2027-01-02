@@ -579,7 +579,7 @@ def own_averages(D):
     return out
 
 
-def by_place(district_of, detail):
+def by_place(district_of, detail, D):
     """One figure per role and place, straight from the aggregates of individual records. Published averages are only named."""
     places, pay = {}, defaultdict(lambda: defaultdict(dict))
     for r in rows(AGGREGATES):
@@ -599,10 +599,13 @@ def by_place(district_of, detail):
         if "total" in r["pay_kind"]:
             places[id]["x"] = 1
         pay[code][" ".join(splits)][id] = [round(v), int(float(r["n"])), *([round(p25), round(p75)] if p25 and p75 and p25 < p75 else [])]
-    have = {code: {places[i]["a"] for i in by.get("", {})} for code, by in pay.items()}
+    have = {code: {places[i]["a"] for i in by.get("", {}) if i not in ("NYC", "CHI")} for code, by in pay.items()}
     published = defaultdict(list)
-    for a, codes in sorted(detail.items()):
-        for code in codes:
+    ranked = set(district_of.values())       # a city with its own row
+    for a, ds in sorted(D.items()):
+        plain = {code for i, d in ds.items() if i not in ranked for code in d.get("a", {})}
+        plain |= {code for code, by in detail.get(a, {}).items() if set(by) - ranked}
+        for code in sorted(plain):
             if code != "teacher" and a not in have.get(code, ()):
                 published[code].append(a)
     return {"places": [places[i] for i in RECORDS if i in places], "pay": pay, "published": published}
@@ -744,7 +747,7 @@ def main():
         index += [[d["n"], a, d["i"], d.get("t", ""), d.get("x"), d.get("y"), d.get("z", 0)] for d in ds]
     dump(OUT / "states.json", summary)
     chicago = next((d["i"] for d in D["IL"].values() if d["n"].startswith("Chicago Public Schools")), None)
-    roles = by_place({"NYC": NYC, "CHI": chicago, "DCPS": next(iter(D["DC"]))}, detail)
+    roles = by_place({"NYC": NYC, "CHI": chicago, "DCPS": next(iter(D["DC"]))}, detail, D)
     dump(OUT / "places.json", roles)
     for a, ds in D.items():
         for d in ds.values():

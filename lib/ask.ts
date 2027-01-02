@@ -21,6 +21,7 @@ const REGIONS: [RegExp, string, string][] = [
 ];
 /** First match wins, so the longer names come before the words inside them. */
 const ROLE_WORDS: [RegExp, Role][] = [
+  [/\bprincipals?,? (and|&|or) (assistant|vice|deputy)[- ]principals?\b|\b(assistant|vice|deputy)[- ]principals? (and|&|or) principals?\b/i, "prinap"],
   [/\b(assistant|vice|deputy)[- ]principals?\b/i, "asstprincipal"],
   [/\bprincipals?\b/i, "principal"],
   [/\badministrators?\b/i, "admin"],
@@ -30,16 +31,16 @@ const ROLE_WORDS: [RegExp, Role][] = [
   [/social workers?\b/i, "socialworker"],
   [/[Oo]ccupational therapists?\b|\bOTs?\b/, "ot"],
   [/physical therapists?\b/i, "pt"],
-  [/instructional coach(es)?\b|teacher coach/i, "coach"],
+  [/\b(instructional|literacy|math(ematics)?|academic|curriculum|teacher) coach(es)?\b/i, "coach"],
   [/reading (specialist|coach|teacher)s?\b/i, "reading"],
   [/counsell?ors?\b/i, "counselor"],
   [/librarians?\b|media specialist/i, "librarian"],
   [/\bnurses?\b/i, "nurse"],
-  [/special[ -]ed(ucation)?|\bsped\b|resource room/i, "sped"],
+  [/special[ -]ed(ucation)?|\bsped\b|resource (room|teacher)|inclusion teacher|teachers? (of|for) the (deaf|blind|visually|hard of hearing)/i, "sped"],
   [/bilingual|dual[- ]language|\bES[LO]L?\b|\bELL\b/i, "biling"],
   [/\bmath(s|ematics)?\b|algebra|calculus|geometry/i, "math"],
   [/social studies|\b(history|civics)\b/i, "social"],
-  [/\b(science|biology|chemistry|physics)\b/i, "science"],
+  [/\b((?<!computer )science|biology|chemistry|physics)\b/i, "science"],
   [/\b(world|foreign) languages?\b|\b(spanish|french|german|latin|mandarin) teachers?\b/i, "languages"],
   [/\bEnglish\b|language arts|\bELA\b/i, "english"],
   [/\b(art|arts|music|band|choir|theater|drama)\b/i, "arts"],

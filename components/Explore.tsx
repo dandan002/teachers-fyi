@@ -294,7 +294,7 @@ export default function Explore() {
                     <button type="button" aria-pressed={v.exp < 0} disabled={!v.offers.all} onClick={() => change({ exp: -1 })}>All</button>
                     {bandsOf(state).map((b, i) => <button key={b} type="button" aria-pressed={v.exp >= 0 && bandOf(v.exp, bandsOf(state)) === b} disabled={!v.offers.bands[i]} onClick={() => change({ exp: yearIn(b) })}>{bandText(b)}</button>)}
                   </>
-                ) : STEPS.map((y, i) => <button key={y} type="button" aria-pressed={y === (v?.exp ?? f.exp)} disabled={!!v && !v.offers.steps[i]} onClick={() => change({ exp: y })}>{stepText(y)}</button>)}
+                ) : STEPS.map((y, i) => <button key={y} type="button" aria-pressed={y === (v?.exp ?? (f.exp < 0 ? 10 : f.exp))} disabled={!!v && !v.offers.steps[i]} onClick={() => change({ exp: y })}>{stepText(y)}</button>)}
               </div>
             </div>
           )}
