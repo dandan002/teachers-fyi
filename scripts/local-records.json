@@ -1,0 +1,34 @@
+{
+ "HCPSS": {
+  "url": "https://mpia.hcpss.org/requests/2026-080",
+  "note": "Yearly pay of staff as of September 22, 2025, from records the school system released. Staff paid under $62,000 are left out as part-time.",
+  "beside": 1
+ },
+ "MNPS": {
+  "url": "https://www.arcgis.com/home/item.html?id=e413edb1a0854c5ab58102b001249e24",
+  "note": "Regular pay received from July 2024 to June 2025, not contract salary. Leaves out extra pay, and teachers who received under $50,000. From Metro Nashville's open data, retrieved January 2, 2027."
+ },
+ "SPFMA": {
+  "url": "https://www.springfield-ma.gov/finance/checkbook-payroll",
+  "note": "Yearly salary in the city's payroll for 2025. Salaries under $50,000 are left out.",
+  "beside": 1
+ },
+ "WORC": {
+  "url": "https://www.arcgis.com/home/item.html?id=b40f158f4a1f441d9a5eb5ba11cdbdbb",
+  "note": "Regular pay received in 2025, not contract salary. Leaves out extra pay, and staff who received under $50,000. The city's teacher title may include counselors. Data from the City of Worcester, MA.",
+  "beside": 1
+ },
+ "WAUKEGAN": {
+  "url": "https://www.wps60.org/page/employee-compensation-reports",
+  "note": "Base salary of full-time staff as of September 18, 2025."
+ },
+ "ILPOST": {
+  "note": "Base salary of full-time staff, from the salary report the district posts."
+ },
+ "ILPOST25": {
+  "note": "Base salary of full-time staff, from the salary report the district posts."
+ },
+ "PEORIA": {
+  "note": "Base salary from the report the district posts by law. It doesn't show who is part-time, so staff under $45,000 are left out. Leaves out bonuses, annuities and retirement payments."
+ }
+}

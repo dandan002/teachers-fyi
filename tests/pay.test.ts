@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { bandOf, bandsOf, yearIn, DEFAULTS, GRADES, ROLES, nearest, ownFigure, paidSource, rolePlaces, thirdOf, usd, yearText, paidFigure, postedFigure, view, yearRange, statedPlaces } from "@/lib/pay";
+import { bandOf, bandsOf, yearIn, DEFAULTS, GRADES, ROLES, nearest, ownFigure, paidKind, paidSource, rolePlaces, thirdOf, usd, yearText, paidFigure, postedFigure, view, yearRange, statedPlaces } from "@/lib/pay";
 import { fromQuery, toQuery } from "@/lib/url";
 import { laneOf, payAt, rowFor, toggle } from "@/lib/schedule";
 import type { Detail, Full, Role, RolePlaces, StaffRole, StateRow, Sheet, District, StateData } from "@/lib/types";
@@ -51,8 +51,8 @@ test("the shipped data holds sensible pay, a source for every figure, and no ext
   for (const { a } of states) {
     const s = load(a);
     for (const d of s.districts) {
-      expect(Object.keys(d).every((k) => "i n c t x y z p a ay au an o".split(" ").includes(k))).toBe(true);
-      if (d.a) expect(s.paidUrl, a).toMatch(/^https?:/);
+      expect(Object.keys(d).every((k) => "i n c t x y z p a ay au an o l".split(" ").includes(k))).toBe(true);
+      if (d.a) expect(d.au ?? s.paidUrl, a).toMatch(/^https?:/);
       for (const r of Object.values(d.p ?? {})) {
         expect(r.u, d.n).toMatch(/^https?:/);
         for (const n of [r.b, r.b30, r.m, r.m30, r.s, r.d].flatMap((x) => x ?? [])) if (n != null) expect(n >= 25000 && n <= 260000, d.n).toBe(true);
@@ -147,10 +147,10 @@ test("a role nobody reports shows nothing", () => {
 });
 test("each place's own page has every role it is listed for", () => {
   const p = JSON.parse(readFileSync("public/data/places.json", "utf8")) as RolePlaces;
-  expect(p.places.map((x) => x.id)).toEqual(["PA", "WA", "OK", "ND", "GA", "NYC", "CHI", "WI", "NJ", "MN", "DCPS"]);
+  expect(p.places.map((x) => x.id)).toEqual(["PA", "WA", "OK", "ND", "GA", "NYC", "CHI", "WI", "NJ", "MN", "DCPS", "HCPSS", "MNPS", "SPFMA", "WORC"]);
   for (const [role, by] of Object.entries(p.pay)) for (const id of Object.keys(by[""] ?? {})) {
     const a = p.places.find((x) => x.id === id)!.a, s = load(a);
-    expect(!!s.detail?.[role as Role] || s.districts.some((d) => d.a?.[role as StaffRole]), `${id} ${role}`).toBe(true);
+    expect(!!s.detail?.[role as Role] || s.districts.some((d) => d.a?.[role as StaffRole] ?? d.l?.a?.[role as StaffRole]), `${id} ${role}`).toBe(true);
   }
 });
 test("every detail file belongs to a known district and filter", () => {
@@ -270,4 +270,16 @@ test("Maryland's jobs land on its own districts, with their own source", () => {
 test("Oregon's average is ours, from federal finance data, not its report card's", () => {
   const or = (JSON.parse(readFileSync("public/data/states.json", "utf8")) as StateRow[]).find((s) => s.a === "OR")!;
   expect(or.avg).toMatchObject({ by: "teachers", g: 1, x: 1, y: ["2022-23"] });
+});
+
+test("a district's own staff records keep their own source and never join a list of state averages", () => {
+  const md = load("MD"), howard = md.districts.find((d) => d.n === "Howard")!, f = { ...DEFAULTS, loc: "MD" };
+  const teachers = view(md, { ...f, kind: "paid" });
+  expect(teachers.hits.find((h) => h.d === howard)!.f.pay).toBe(howard.a!.teacher!.a!.All![0]);
+  expect(ownFigure(md, howard, f)).toContain("Median in its staff records: $99,060");
+  const nurse = { ...f, role: "nurse" as const };
+  expect(view(md, nurse).hits.map((h) => h.d)).toEqual([howard]);
+  expect(paidKind(md, nurse, null)).toBe("median");
+  expect(paidSource(md, howard, nurse).url).toContain("hcpss");
+  for (const a of ["IL", "TN"]) for (const d of load(a).districts) if (d.a) expect(d.au, d.n).toMatch(/^https:/);
 });

@@ -33,6 +33,7 @@ export type District = {
   ay?: string;
   au?: string; // source of the paid figures, when it isn't the state's
   an?: string; // and what they cover
+  l?: { y: string; url: string; note: string; a?: Partial<Record<StaffRole, PaidRole>> }; // medians from its own staff records, beside the state's averages
   o?: Partial<Record<"teacher" | "admin" | "support", number>>; // the state's own published figure for the whole district
 };
 export type StateData = {
@@ -45,6 +46,7 @@ export type StateData = {
   own?: { kind: "median" | "average"; y: string; note: string; url: string; only: Role[] };
   est?: 1; // paid figures are worked out from federal finance data
   roles?: Partial<Record<Role, StatePay>>; // statewide figures somebody else reports for other jobs
+  local?: string[]; // lists filled only by single districts' staff records, as medians ("teacher." is teachers by grades)
   from?: Partial<Record<Role, { y: string; url: string; note: string }>>; // jobs whose district figures have their own source
   avg?: StatePay; // the statewide figure, where it isn't worked out from the districts below
   bands?: Band[]; // where the state groups years its own way
@@ -61,6 +63,7 @@ export type Full = {
   s?: Partial<Record<StaffRole, Sheet | "teacher">>;
   x?: [string, number][];
   j?: Record<string, [number, number | null]>;
+  k?: Record<string, [number, number | null]>; // the same, from the district's own staff records
 };
 /** district id, then grades ("" is every grade) */
 export type Detail = Record<string, Partial<Record<Grades, PaidRole>>>;

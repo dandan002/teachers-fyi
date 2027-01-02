@@ -17,7 +17,8 @@ const projection = geoAlbersUsa().scale(1300).translate([487.5, 305]);
 const path = geoPath(projection);
 const TOP = path.bounds(STATES)[0][1], WIDE = 975, HIGH = path.bounds(STATES)[1][1] - TOP;
 /** Cities with their own figures get a dot, so one city never colors its whole state. side: where the label sits. */
-const CITIES: Record<string, { at: [number, number]; side: 1 | -1 }> = { NYC: { at: [-74, 40.7], side: 1 }, CHI: { at: [-87.65, 41.85], side: -1 }, DCPS: { at: [-77.03, 38.9], side: 1 } };
+const CITIES: Record<string, { at: [number, number]; side: 1 | -1 }> = { NYC: { at: [-74, 40.7], side: 1 }, CHI: { at: [-87.65, 41.85], side: -1 }, DCPS: { at: [-77.03, 38.9], side: 1 },
+  MNPS: { at: [-86.78, 36.16], side: 1 }, HCPSS: { at: [-76.93, 39.25], side: 1 }, SPFMA: { at: [-72.58, 42.1], side: 1 }, WORC: { at: [-71.8, 42.27], side: 1 } };
 /** Pay for one role in one place: a state by its letters, or a city. */
 export type Figure = { id: string; name: string; pay: number };
 /** A figure a state or survey gives, shown paler than those from records. */
@@ -98,10 +99,16 @@ function UsMap({ states, metric, min, figures, stated, tip, selected, cardHeight
   // Biggest states first, and no label on top of another.
   const labels: { s: StateRow; v?: number; x: number; y: number }[] = [];
   const half = figures ? 20 : 12.5;
-  const cities = Object.values(figures ?? {}).flatMap(({ id, name }) => {
-    const p = CITIES[id] && spot(id), long = !phone || t.k > 2 ? Math.max(name.length * 6.2, 44) + 11 : 8;
-    return p ? [{ y: p[1], from: p[0] - (CITIES[id].side < 0 ? long : 8), to: p[0] + (CITIES[id].side > 0 ? long : 8) }] : [];
-  });
+  // A city's label shows only where it clears the other cities.
+  const cities: { id: string; y: number; from: number; to: number; named: boolean }[] = [];
+  for (const { id, name } of Object.values(figures ?? {})) {
+    const p = CITIES[id] && spot(id);
+    if (!p) continue;
+    const { side } = CITIES[id], box = (w: number) => ({ id, y: p[1], from: p[0] - (side < 0 ? w : 8), to: p[0] + (side > 0 ? w : 8) });
+    const long = box(Math.max(name.length * 6.2, 44) + 11);
+    const named = (!phone || t.k > 2) && !cities.some((c) => Math.abs(c.y - long.y) < 24 && long.to > c.from && long.from < c.to);
+    cities.push({ ...(named ? long : box(8)), named });
+  }
   for (const s of [...states].sort((a, b) => (SHAPES.get(b.n)?.w ?? 0) - (SHAPES.get(a.n)?.w ?? 0))) {
     const g = SHAPES.get(s.n), v = value(s);
     if (!g || (figures && !v) || (pills && TINY.includes(s.a)) || g.w * scale < (figures ? 38 : 26) || g.h * scale < 22) continue;
@@ -127,7 +134,7 @@ function UsMap({ states, metric, min, figures, stated, tip, selected, cardHeight
           return p && (
             <g key={x.id} data-id={x.id} className={"st city" + (x.id === selected ? " on" : "")} transform={`translate(${p[0].toFixed(1)},${p[1].toFixed(1)})`} {...acts(x.id)}>
               <circle r="16" fill="transparent" /><circle r="6.5" fill={RAMP[2]} className="city-dot" />
-              {(!phone || t.k > 2) && <g className="st-label" style={{ textAnchor: city.side > 0 ? "start" : "end" }} transform={`translate(${city.side * 11},0)`}><text y={-1} fontWeight={600}>{x.name}</text><text y={11}>{kay(x.pay)}</text></g>}
+              {cities.some((c) => c.id === x.id && c.named) && <g className="st-label" style={{ textAnchor: city.side > 0 ? "start" : "end" }} transform={`translate(${city.side * 11},0)`}><text y={-1} fontWeight={600}>{x.name}</text><text y={11}>{kay(x.pay)}</text></g>}
             </g>
           );
         })}
