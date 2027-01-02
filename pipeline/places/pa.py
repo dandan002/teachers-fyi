@@ -31,7 +31,8 @@ def load(work, year):
     r=pd.Series(None,index=p.index,dtype=object);r[cat=='Classroom Teachers']='teacher'
     r[a.str.startswith('Speech Correction')]='speech pathologist'
     for k,v in {'Secondary School Counselor':'counselor','Elementary School Counselor':'counselor','School Nurse':'nurse','School Psychologist':'psychologist','School Social Worker':'social worker','Occupational Therapist':'occupational therapist','Physical Therapist':'physical therapist'}.items(): r[a==k]=v
-    r[a.str.startswith('Library Sciences')]='librarian';r[a.str.startswith('Diagnostic/Prescriptive Reading')]='reading specialist';r[a.str.startswith('English as Second Language, K-12 Resource')]='ESL specialist'
+    r[a.str.startswith('Library Sciences')]='librarian';r[a.str.startswith('Diagnostic/Prescriptive Reading')]='reading specialist'
+    r[a.str.startswith('English as Second Language, K-12 Resource')]='teacher'      # the state files them outside classroom teachers; other states' ESL teachers count as teachers
     r[a.str.contains('Staff Coach')]='instructional coach'
     r[a.str.fullmatch('(Elementary|Secondary|Middle School) Principal')]='principal';r[a.str.startswith('Assistant or Vice')]='assistant principal'
     def gr(x):
