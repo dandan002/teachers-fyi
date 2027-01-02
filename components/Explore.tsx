@@ -18,7 +18,7 @@ import UsMap from "./UsMap";
 const ALL = stateRows as StateRow[];
 const CODES = ALL.map((s) => s.a);
 const nameOf = (a: string) => ALL.find((s) => s.a === a)?.n ?? a;
-const EXAMPLES = ["Special ed near Dallas, ten years in", "Which states pay new teachers best?", "What does Plano East pay with a master's?"];
+const EXAMPLES = ["Special ed near Pittsburgh, ten years in", "Which states pay new teachers best?", "What does Plano East pay with a master's?"];
 const AMOUNTS = [45, 50, 55, 60, 65, 70, 75, 80, 90, 100].map((n) => n * 1000);
 const NOWHERE = { near: "", county: "", district: "", school: "" };
 
