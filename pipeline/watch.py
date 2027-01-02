@@ -21,6 +21,9 @@ AUTOMATIC = {m.SOURCE for m in (*ALL.values(), *medians.ALL.values())} | {"nj-cs
 
 def registry():
     rows = [json.loads(x) for x in SOURCES.read_text().splitlines() if x.strip()]
+    for r in rows:
+        if isinstance(r["file_url"], list):
+            r["file_url"] = " ; ".join(r["file_url"])
     return [r for r in rows if r["scope"] == "state" and r["status"].startswith("loaded") and r["id"] not in AUTOMATIC]
 
 
@@ -36,7 +39,7 @@ def pattern(r):
         return r["link_pattern"]
     names = [u.split("?")[0].rsplit("/", 1)[-1] for u in (r["file_url"] or "").split(" ; ")]
     names = [n for n in names if re.search(r"\d", n.replace("%20", " ")) and re.search(r"[a-z]{3}.*\.(xlsx?|pdf|csv|zip)$", n, re.I) and not re.search(r"[\s{}]", n)]
-    if not r["page_url"] or r["page_url"] == r["file_url"]:
+    if not (r["page_url"] or "").startswith("http") or r["page_url"] == r["file_url"]:
         return None
     return "|".join("/" + "%20".join(re.sub(r"\d+", r"\\d+", re.escape(w)) for w in n.split("%20")) for n in names) or None
 
@@ -51,15 +54,21 @@ def see(r):
                 p = urllib.parse.urlparse(u)
                 sid = re.search(r"\w{4}-\w{4}", p.path)[0]
                 out["file"] = str(json.loads(text(f"https://{p.netloc}/api/views/{sid}.json"))["rowsUpdatedAt"])
+            elif "arcgis.com/home/item.html" in r["page_url"]:       # the catalog entry says when the table last changed
+                item = re.search(r"id=(\w+)", r["page_url"])[1]
+                out["file"] = str(json.loads(text(f"https://www.arcgis.com/sharing/rest/content/items/{item}?f=json"))["modified"])
             else:
                 out["file"] = mark(u)
+                if not re.search(r"[1-9a-z]", out["file"]):
+                    del out["file"]
+                    bad.append("file: the site gives no date or size")
         except Refused as e:
             bad.append(f"file: refused ({e})")
         except Exception as e:
             bad.append(f"file: {type(e).__name__} {getattr(e, 'code', '')}".strip())
     if pattern(r):
         try:
-            found = sorted(u for u in links(r["page_url"]) if re.search(pattern(r), u, re.I))
+            found = sorted({u.split("#")[0] for u in links(r["page_url"]) if re.search(pattern(r), u, re.I)})
             if found:
                 out["page"] = found
             else:                            # a changed page or a bot check: say so, and keep the last good list
@@ -87,7 +96,7 @@ def news(r, now, was, bad, today=None):
     monthly = today[8:10] <= "07"            # reminders come once a month, not every week
     if monthly and due and due <= today[:len(due)] and not say:
         say.append(f"a new file was expected by {due}; look at {r['page_url']}")
-    elif monthly and not (one_file(r) or pattern(r)):
+    elif monthly and not ({"file", "page"} & {*now, *was}):
         say.append(f"can't be watched automatically; look at {r['page_url']}")
     lost = [b for b in bad if b not in was.get("bad", [])]      # say so once, not every week
     return say, lost
