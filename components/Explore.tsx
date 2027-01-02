@@ -8,7 +8,7 @@ import type { Detail, FilterKey, Filters, Grades, PlaceIndex, Role, RolePlaces, 
 import { search } from "@/lib/search";
 import { fromQuery, toQuery } from "@/lib/url";
 import District from "./District";
-import { DistrictCard, StateCard } from "./Card";
+import { DistrictCard, PlaceCard, type Brief } from "./Card";
 import Finder, { type Choice } from "./Finder";
 import { Chevron, SearchIcon } from "./Icons";
 import Results, { type Row } from "./Results";
@@ -188,9 +188,37 @@ export default function Explore() {
   }, [us, byRole, roles, pickPlace, pickState, open]);
   const page = f.open ? state?.districts.find((d) => d.i === f.open) : undefined;
   const chosen = state?.districts.find((d) => d.i === selected);
-  const chosenState = us ? ALL.find((s) => s.a === selected) : undefined;
+  /** What the national map says about a state or city, in its label and in full on its card. */
+  const about = useCallback((id: string) => {
+    const s = ALL.find((x) => x.a === id), hit = found?.find((x) => x.place.id === id), name = hit?.place.n ?? s?.n ?? id;
+    if (byRole) {
+      const c = hit?.cell;
+      return { name, pay: c && usd(c[0]), sub: hit ? [c![1] != null && `${c![1].toLocaleString("en-US")} staff`, yearText(hit.place.y), hit.place.x && "includes extra pay"].filter(Boolean).join(" · ") : `No ${jobText(f)} pay yet` };
+    }
+    const p = s?.[f.metric];
+    return { name, pay: p && (p.g ? "≈ " : "") + usd(p.v), sub: p ? [p.w ?? `${p.n.toLocaleString("en-US")} ${p.n === 1 ? p.by.slice(0, -1) : p.by}`, yearRange(p.y), p.x && "includes extra pay"].filter(Boolean).join(" · ") : `No ${f.metric === "avg" ? "average" : "starting pay"} yet` };
+  }, [byRole, found, f]);
+  const tip = useCallback((id: string) => { const x = about(id); return { title: x.name, pay: x.pay, sub: x.sub }; }, [about]);
+  const brief = useMemo<Brief | null>(() => {
+    const s = ALL.find((x) => x.a === selected), hit = found?.find((x) => x.place.id === selected);
+    if (!us || (!s && !hit)) return null;
+    const x = about(selected), out: Brief = { title: x.name, sub: x.sub, lines: [] };
+    if (byRole) {
+      if (hit) out.lines.push(`The median ${jobText(f)} is paid ${x.pay}.${hit.cell[2] ? ` The middle half are paid ${usd(hit.cell[2])} to ${usd(hit.cell[3]!)}.` : ""}`);
+      if (hit?.place.d) out.go = { label: `Open ${x.name}`, on: () => pickPlace(`district|${hit.place.a}|${hit.place.d}`) };
+    } else if (s) {
+      const say = (p: NonNullable<StateRow["avg"]>) => `${p.g ? "about " : ""}${usd(p.v)}`;
+      if (s.avg) out.lines.push(`Teachers average ${say(s.avg)}${f.metric === "st" ? ` (${yearRange(s.avg.y)})` : ""}.${s.avg.note ? ` ${s.avg.note}` : ""}`);
+      if (s.st) out.lines.push(`New teachers start at ${say(s.st)} on average${f.metric === "avg" ? ` (${yearRange(s.st.y)} schedules)` : ""}.`);
+      out.source = s.avg?.u;
+    }
+    if (!out.go && s && (s.total || s.a === "NC")) out.go = { label: `Open ${s.n}`, on: () => pickPlace(`state|${s.a}`) };
+    return out;
+  }, [selected, found, us, about, byRole, f, pickPlace]);
   const cardRef = useCallback((el: HTMLDivElement | null) => setCardHeight(el ? el.offsetHeight + 24 : 0), []);
 
+  const toggle = useCallback((id: string) => setSelected((was) => (was === id ? "" : id)), []);
+  const narrowed = !!(f.near || f.county || f.district || f.school);
   const ring = (...keys: FilterKey[]) => (keys.some((k) => said.includes(k)) ? " ringed" : "");
   const place = us ? "All states" : f.district && !f.school ? (state?.districts.find((d) => d.i === f.district)?.n ?? nameOf(f.loc)) : f.near ? `Near ${f.near}, ${f.loc}` : f.county ? `${f.county}, ${f.loc}` : nameOf(f.loc);
   const wide = v?.kind === "paid" ? (state?.districts.some((d) => v.hits.length > 0 && paidKind(state, f, extra) === "median" && (d.a?.teacher?.a?.All?.length ?? 0) > 2) ? "Middle half of staff" : v.offers.bands.some(Boolean) ? "Lowest to highest band" : "") : rows.some((r) => r.hi != null) ? "Start to top" : "";
@@ -272,14 +300,14 @@ export default function Explore() {
           )}
         </div>
         <div className="split">
-          <section aria-label="Map" className="map">
-            {us ? <UsMap states={ALL} metric={f.metric} min={teacherOnly ? f.min : 0} figures={figures} onPick={open} />
-              : state && v ? <StateMap key={f.loc} name={nameOf(f.loc)} counties={data!.c} districts={state.districts} view={v} focus={[f.near, f.county, f.district].join("|")} selected={selected} cardHeight={cardHeight} onPick={setSelected} />
+          <section aria-label="Map" className="map" onKeyDown={(e) => { if (e.key === "Escape") setSelected(""); }}>
+            {us ? <UsMap states={ALL} metric={f.metric} min={teacherOnly ? f.min : 0} figures={figures} tip={tip} selected={selected} cardHeight={cardHeight} onPick={toggle} />
+              : state && v ? <StateMap key={f.loc} name={nameOf(f.loc)} counties={data!.c} districts={state.districts} view={v} focus={[f.near, f.county, f.district].join("|")} selected={selected} county={f.county} cardHeight={cardHeight} onPick={setSelected} onCounty={(c) => pickPlace(c ? `county|${f.loc}|${c}` : `state|${f.loc}`)} onState={(n) => { const s = ALL.find((x) => x.n === n); if (s) pickState(s.a); }} />
                 : broken ? <p className="wait">{nameOf(f.loc)} didn&rsquo;t load. <button type="button" className="link" onClick={() => { loadPlace(f.loc); loadMore(); }}>Try again</button></p> : <p className="wait">Loading {nameOf(f.loc)}</p>}
-            {!us && <button type="button" className="btn-line back" onClick={() => pickPlace("state|us")}>All states</button>}
+            {!us && <button type="button" className="btn-line back" onClick={() => pickPlace(narrowed ? `state|${f.loc}` : "state|us")}>{narrowed ? `All of ${f.loc === "DC" ? "DC" : nameOf(f.loc)}` : "All states"}</button>}
             <div className="legend">{legend.map((g) => <span key={g.t}><i style={{ background: g.c }} />{g.t}</span>)}</div>
             {chosen && v && state && <DistrictCard ref={cardRef} d={chosen} f={f} detail={extra} view={v} state={state} onClose={() => setSelected("")} onOpen={() => open(chosen.i)} />}
-            {chosenState && <StateCard s={chosenState} onClose={() => setSelected("")} />}
+            {brief && <PlaceCard key={selected} ref={cardRef} b={brief} onClose={() => setSelected("")} />}
           </section>
           <section aria-label="Results" className="results">
             <div className="results-head">
