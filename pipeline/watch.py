@@ -5,7 +5,7 @@
 
 Asks for headers and pages only. Obeys robots.txt and never tries a refusal another way.
 """
-import argparse, json, re, sys, urllib.parse
+import argparse, functools, json, re, sys, urllib.parse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -44,6 +44,12 @@ def pattern(r):
     return "|".join("/" + "%20".join(re.sub(r"\d+", r"\\d+", re.escape(w)) for w in n.split("%20")) for n in names) or None
 
 
+@functools.lru_cache(None)
+def page(url):
+    """A page shared by several sources is asked for once in a run."""
+    return links(url)
+
+
 def see(r):
     """{file: fingerprint, page: matching links}, or why not."""
     out, bad = {}, []
@@ -68,7 +74,7 @@ def see(r):
             bad.append(f"file: {type(e).__name__} {getattr(e, 'code', '')}".strip())
     if pattern(r):
         try:
-            found = sorted({u.split("#")[0] for u in links(r["page_url"]) if re.search(pattern(r), u, re.I)})
+            found = sorted({u.split("#")[0] for u in page(r["page_url"]) if re.search(pattern(r), u, re.I)})
             if found:
                 out["page"] = found
             else:                            # a changed page or a bot check: say so, and keep the last good list
