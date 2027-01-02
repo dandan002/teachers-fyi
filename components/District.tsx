@@ -33,7 +33,7 @@ export default function District({ d, state, stateName, f, back, onBack, onOpen 
   const role = jobs.includes(job) ? job : jobs[0];
   const found = role && page?.s?.[role];
   const sheet = found === "teacher" ? (page!.s!.teacher as Sheet) : found;
-  const years = [sheet && `Posted schedule for ${yearText(sheet.y)}`, d.a && `actual pay for ${yearText(d.ay ?? "")}`, d.o && state.own && `state figures for ${yearText(state.own.y)}`].filter(Boolean).join(", ");
+  const years = [sheet && `Posted schedule for ${yearText(sheet.y)}`, d.a && `actual pay for ${yearText(d.ay ?? "")}`, d.l && `staff records for ${yearText(d.l.y)}`, d.o && state.own && `state figures for ${yearText(state.own.y)}`].filter(Boolean).join(", ");
 
   return (
     <div className="district">
@@ -184,9 +184,17 @@ const Bars = ({ title, lines, wide }: { title: string; lines: Line[]; wide?: boo
 const staff = (n: number | null | undefined) => (n == null ? undefined : `${n.toLocaleString("en-US")} staff`);
 
 const LEVELS = Object.keys(DEGREES) as Degree[];
+/** The state's figures, then the district's own staff records where we hold them too. */
 function Paid({ d, state, full }: { d: Place; state: StateData; full?: Full }) {
+  return (
+    <>
+      <PaidLists d={d} state={state} j={full?.j ?? {}} />
+      {d.l && <PaidLists d={{ ...d, a: d.l.a, ay: d.l.y, au: d.l.url, an: d.l.note, o: undefined }} state={{ ...state, kind: "median", detail: undefined, own: undefined, from: undefined }} j={full?.k ?? {}} title="What its staff records show" />}
+    </>
+  );
+}
+function PaidLists({ d, state, j, title = "What staff are paid" }: { d: Place; state: StateData; j: Record<string, [number, number | null]>; title?: string }) {
   const all = d.a?.teacher;
-  const j = full?.j ?? {};
   const line = (key: string, name: string, c?: PaidCell | [number, number | null]): Line[] => (c ? [{ key, name, pay: c[0], sub: staff(c[1]), guess: !!state.est }] : []);
   const theirs = state.own && d.o && (["teacher", "admin", "support"] as const).flatMap((r) => line(r, ROLES[r], d.o![r] ? [d.o![r]!, null] : undefined));
   if (!d.a && !Object.keys(j).length && !theirs?.length) return null;
@@ -208,7 +216,7 @@ function Paid({ d, state, full }: { d: Place; state: StateData; full?: Full }) {
     <>
       {shown.length > 0 && (
         <section>
-          <div className="d-title"><h2>What staff are paid</h2><a href={d.au ?? state.paidUrl} target="_blank" rel="noreferrer">See the source</a></div>
+          <div className="d-title"><h2>{title}</h2>{(d.au ?? state.paidUrl) && <a href={d.au ?? state.paidUrl} target="_blank" rel="noreferrer">See the source</a>}</div>
           <p className="mute">{kind} in {yearText(d.ay ?? "")}. {d.an ?? state.paidNote}</p>
           <div className="line-grid">{shown.map(([t, l]) => <Bars key={t} title={t} lines={l} />)}</div>
         </section>

@@ -23,10 +23,13 @@ export const GRADES: Record<Exclude<Grades, "">, string> = {
   prek: "Pre-K and K", elem: "Elementary", middle: "Middle", high: "High", secondary: "Middle and high",
 };
 export const isTeacher = (r: Role) => r === "teacher" || Object.hasOwn(SUBJECTS, r);
+/** Only single districts' own staff records fill this list. */
+const isLocal = (s: StateData, f: Filters) => !!s.local?.includes(f.role === "teacher" && f.grades ? "teacher." : f.role);
 /** Medians or averages, for whichever list is showing. */
-export const paidKind = (s: StateData, f: Filters, detail: Detail | null) => (detail && s.detail?.[f.role]) || s.kind;
+export const paidKind = (s: StateData, f: Filters, detail: Detail | null) => (isLocal(s, f) ? "median" : detail && s.detail?.[f.role]) || s.kind;
 /** Year, link and note behind a paid figure. */
 export function paidSource(s: StateData, d: District | undefined, f: Filters) {
+  if (isLocal(s, f)) return d?.l ?? { y: "", url: "", note: "Only the districts whose staff records we have." };
   const from = s.from?.[f.role];
   if (from) return from;
   if (s.own?.only.includes(f.role)) return { y: s.own.y, url: s.own.url, note: s.own.note };
@@ -34,6 +37,8 @@ export function paidSource(s: StateData, d: District | undefined, f: Filters) {
 }
 /** The state's own figure for all teachers in a district, where staff records answer first. */
 export function ownFigure(s: StateData, d: District, f: Filters) {
+  const role = staffRole(f.role), rec = role && !detailCode(f) && !f.degree && d.a?.[role] && d.l?.a?.[role]?.a?.All;
+  if (rec) return `Median in its staff records: ${usd(rec[0])} in ${yearText(d.l!.y)}`;
   if (!s.own || !d.o?.teacher || f.role !== "teacher" || f.grades || f.degree) return null;
   return `State-published ${s.own.kind}: ${usd(d.o.teacher)} in ${yearText(s.own.y)}`;
 }
@@ -92,7 +97,7 @@ export function paidOf(d: District, f: Filters, detail: Detail | null): { r: Pai
     return r ? { r } : null;
   }
   if (detailCode(f)) return null;
-  const role = staffRole(f.role), r = role && d.a?.[role];
+  const role = staffRole(f.role), r = role && (d.a?.[role] ?? d.l?.a?.[role]);
   return r ? { r } : null;
 }
 

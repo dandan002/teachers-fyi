@@ -429,7 +429,7 @@ def tidy(name):
     return re.sub(r"\bMc([a-z])", lambda m: "Mc" + m[1].upper(), s)
 
 
-PAID_KIND = {"PA": "median", "WA": "median", "OK": "median", "ND": "median", "NJ": "median", "GA": "median", "NY": "median", "IL": "median", "WI": "median", "MN": "median", "DC": "median"}
+PAID_KIND = {"PA": "median", "WA": "median", "OK": "median", "ND": "median", "NJ": "median", "GA": "median", "NY": "median", "IL": "median", "WI": "median", "MN": "median", "DC": "median", "TN": "median"}
 PAID_NOTE = {
     "WA": "Base contract only. Most Washington districts add extra pay on top.",
     "TX": "Average base pay.",
@@ -438,7 +438,7 @@ PAID_NOTE = {
     "NJ": "Yearly salary of staff at 95% time or more. The state doesn't say whether stipends are included.",
     "GA": "Total pay from {date}, including extra pay, so it isn't comparable with states that report base pay. Staff paid under $40,000 (nurses $25,000) are left out as part-year.",
     "NY": "Annual salary of full-time staff.",
-    "IL": "Chicago only. Annual salary of full-time positions on {date}.",
+    "IL": "Only the districts whose staff records we have, so not a picture of Illinois.",
     "DE": "Total salary of full-time staff.",
     "SD": "From the state's district profiles.",
     "PA": "Annual salary of full-time staff.",
@@ -513,7 +513,9 @@ def assignments(district, places):
 
 # Places whose individual staff records we hold. A city district opens its own page.
 RECORDS = {"PA": ("Pennsylvania", "PA"), "WA": ("Washington", "WA"), "OK": ("Oklahoma", "OK"), "ND": ("North Dakota", "ND"), "GA": ("Georgia", "GA"),
-           "NYC": ("New York City", "NY"), "CHI": ("Chicago", "IL"), "WI": ("Wisconsin", "WI"), "NJ": ("New Jersey", "NJ"), "MN": ("Minnesota", "MN"), "DCPS": ("DC Public Schools", "DC")}
+           "NYC": ("New York City", "NY"), "CHI": ("Chicago", "IL"), "WI": ("Wisconsin", "WI"), "NJ": ("New Jersey", "NJ"), "MN": ("Minnesota", "MN"), "DCPS": ("DC Public Schools", "DC"),
+           "HCPSS": ("Howard County, MD", "MD"), "MNPS": ("Nashville", "TN"), "SPFMA": ("Springfield, MA", "MA"), "WORC": ("Worcester, MA", "MA")}
+CITIES = ("NYC", "CHI", "HCPSS", "MNPS", "SPFMA", "WORC")      # one district, so never its state's figure
 
 
 def record_dates():
@@ -614,6 +616,56 @@ def role_averages():
     return out
 
 
+# Single districts whose staff records we hold: where each comes from and what it covers.
+# beside: the state already gives averages for the same jobs, and medians can't join that list, so the records show beside them.
+LOCAL = json.loads((ROOT / "scripts/local-records.json").read_text())
+
+
+def local_records(D, detail, detail_kind, agency):
+    """Returns place -> district id, and state -> the lists only these records fill."""
+    at, only, skipped, unsourced = {}, defaultdict(set), {(a, code) for a in detail for code in detail[a]}, set()
+    links = SRC / "records/incoming/il-eis-sources.csv"   # the page, never the file: the files name people
+    posts = {r["did"]: r["page_url"] for r in rows(links)} if links.exists() else {}
+    for r in rows(AGGREGATES):
+        if r["geography"] != "district" or r["place"] not in LOCAL:
+            continue
+        teacher, whole, a = r["role"] == "teacher", r["subject"] == r["level"] == "All", r["state"]
+        code = ("teacher" if r["subject"] == "All" else SUBJECTS.get(r["subject"])) if teacher else role_code(r["role"])
+        level, deg, v = "" if r["level"] == "All" else LEVELS.get(r["level"]), DEGREE.get(r["degree"]), num(r["median"])
+        fine = r["subject"] != "All" and r["level"] != "All" and (r["degree"] != "All" or r["band"] != "All")
+        if not code or level is None or not deg or not v or r["band"] not in BANDS or fine or (level and not teacher):
+            continue
+        about, p25, p75 = LOCAL[r["place"]], num(r["p25"]), num(r["p75"])
+        beside = "beside" in about
+        cell = [round(v), int(float(r["n"])), *([round(p25), round(p75)] if p25 and p75 and p25 < p75 else [])]
+        url = about.get("url") or posts.get(r["did"])
+        if not url:                          # no figure goes on the site without its source
+            unsourced.add(r["district"])
+            continue
+        d = agency(a, r["did"], r["district"], r["county"], r["school_year"])
+        at[r["place"]] = d["i"]
+        if beside:
+            d.setdefault("l", {"y": r["school_year"], "url": url, "note": about["note"]})
+        else:
+            d["ay"], d["au"], d["an"] = r["school_year"], url, about["note"]
+        if whole and code in ROLES:
+            (d["l"] if beside else d).setdefault("a", {}).setdefault(code, {}).setdefault(deg, {})[r["band"]] = cell
+            if beside and not any(code in x.get("a", {}) for x in D[a].values()):
+                only[a].add(code)
+            continue
+        if beside:
+            d["l"].setdefault("j", {}).setdefault(code, {}).setdefault(level, {}).setdefault(deg, {})[r["band"]] = cell
+            if (a, code) in skipped:
+                continue                     # the state's own averages fill this list
+            only[a].add(code + "." if code == "teacher" else code)
+        if detail_kind.setdefault((a, code), "median") != "median":
+            sys.exit(f"{a} already has averages for {code}")
+        detail[a][code].setdefault(d["i"], {}).setdefault(level, {}).setdefault(deg, {})[r["band"]] = cell
+    if unsourced:
+        print("left out, no source page:", len(unsourced), sorted(unsourced))
+    return at, {a: sorted(codes) for a, codes in only.items()}
+
+
 SAME = {("MD", "Baltimore"): "Baltimore County", ("MD", "SEED School"): "SEED"}   # how the other Maryland file names them
 
 
@@ -657,7 +709,7 @@ def by_place(district_of, detail, D):
         if "total" in r["pay_kind"]:
             places[id]["x"] = 1
         pay[code][" ".join(splits)][id] = [round(v), int(float(r["n"])), *([round(p25), round(p75)] if p25 and p75 and p25 < p75 else [])]
-    have = {code: {places[i]["a"] for i in by.get("", {}) if i not in ("NYC", "CHI")} for code, by in pay.items()}
+    have = {code: {places[i]["a"] for i in by.get("", {}) if i not in CITIES} for code, by in pay.items()}
     published = defaultdict(list)
     ranked = set(district_of.values())       # a city with its own row
     for a, ds in sorted(D.items()):
@@ -702,6 +754,8 @@ def main():
         if "a" in d:                         # a second agency landed on the same place: keep both
             d = district(k[0], k[1], name, county, own=True)
         d["a"], d["ay"] = pay[k], year
+        if k[0] == "IL":                     # Chicago, whose records the state's file doesn't hold
+            d["au"], d["an"] = PAID_URL["IL"], f"Annual salary of full-time positions on {dates['CHI']}."
         if k == ("NY", "NYC"):
             d["au"], d["an"] = "https://data.cityofnewyork.us/d/k397-673e", f"Base salary of staff active on {dates['NYC']}, citywide."
 
@@ -722,6 +776,7 @@ def main():
 
     detail, detail_kind = assignments(agency, places)
     role_source = role_districts(D, detail, detail_kind, agency)
+    local, local_only = local_records(D, detail, detail_kind, agency)
     for r in rows(SRC / "official-2026-12/district-averages.csv"):
         if r["state"] in OWN and r["role"] == "teacher" and r["years_band"] in ("All", "") and (num(r["average_pay"]) or 0) >= PLAUSIBLE[0]:
             if OWN[r["state"]].setdefault("y", r["school_year"]) != r["school_year"]:
@@ -758,10 +813,19 @@ def main():
     for state, codes in detail.items():
         for code, by in codes.items():
             for i, levels in by.items():
+                if "l" in D[state][i] and (code in local_only[state] or code == "teacher"):
+                    continue                 # its page shows these with the records they come from
                 for level, degrees in levels.items():
                     cell = degrees.get("a", {}).get("All")
                     if cell and (not level or code == "teacher") and code not in OWN.get(state, {}).get("only", ()):
                         full[state][i].setdefault("j", {})[f"{code}.{level}" if level else code] = cell[:2]
+    for state in local_only:
+        for i, d in D[state].items():
+            for code, levels in d.get("l", {}).pop("j", {}).items():
+                for level, degrees in levels.items():
+                    cell = degrees.get("a", {}).get("All")
+                    if cell and (not level or code == "teacher"):
+                        full[state][i].setdefault("k", {})[f"{code}.{level}" if level else code] = cell[:2]
     for (state, key, role), (_, rec, _) in chosen.items():
         D[state][key].setdefault("p", {})[role] = rec
 
@@ -777,13 +841,13 @@ def main():
     averages = own_averages(D)
     index, summary, counties = [], [], Counter()
     chicago = next((d["i"] for d in D["IL"].values() if d["n"].startswith("Chicago Public Schools")), None)
-    roles = by_place({"NYC": NYC, "CHI": chicago, "DCPS": next(iter(D["DC"]))}, detail, D)
+    roles = by_place({"NYC": NYC, "CHI": chicago, "DCPS": next(iter(D["DC"])), **{i: k for i, k in local.items() if i in RECORDS}}, detail, D)
     _, towns = schools(places, D)
     dump = lambda p, o: p.write_text(json.dumps(o, separators=(",", ":"), ensure_ascii=False))
     for a, name in STATE_NAMES.items():
         ds = sorted(D[a].values(), key=lambda d: d["n"])
         np, na = sum("p" in d for d in ds), sum("a" in d for d in ds)
-        meta = {"a": a, "kind": PAID_KIND.get(a, "average"), "paidNote": PAID_NOTE.get(a, "").replace("{date}", dates.get({"IL": "CHI"}.get(a, a), "")) + dates.get((a, "first"), ""), "paidUrl": PAID_URL.get(a, ""), "postedNote": POSTED_NOTE.get(a, "")}
+        meta = {"a": a, "kind": PAID_KIND.get(a, "average"), "paidNote": PAID_NOTE.get(a, "").replace("{date}", dates.get({"IL": "CHI"}.get(a, a), "")) + dates.get((a, "first"), ""), "paidUrl": "" if a == "IL" else PAID_URL.get(a, ""), "postedNote": POSTED_NOTE.get(a, "")}
         if a in OWN:
             meta["own"] = OWN[a]
         if a in TOTAL:
@@ -793,6 +857,8 @@ def main():
         said = {code: by[a] for code, by in sorted(roles["stated"].items()) if a in by}
         if said:
             meta["roles"] = said
+        if a in local_only:
+            meta["local"] = local_only[a]
         if a in role_source:
             meta["from"] = role_source[a]
         (OUT / "f").mkdir(exist_ok=True)

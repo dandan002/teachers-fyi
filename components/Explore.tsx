@@ -438,5 +438,5 @@ function Foot({ f, state, v, us, detail }: { detail: Detail | null; f: Filters; 
     if (state.own && f.role === "teacher" && !f.grades && !f.degree) theirs = <> State-published figures are for each district&rsquo;s teachers of every experience level. <a href={state.own.url} target="_blank" rel="noreferrer">State source</a></>;
   }
   if (f.school) out.push("Schools pay on their district's schedule.");
-  return <p className="foot">{out.filter(Boolean).join(" ")} {v.kind === "paid" ? <><a href={paidSource(state, one, f).url} target="_blank" rel="noreferrer">Source</a>{theirs}</> : "Open a district for its source."}</p>;
+  return <p className="foot">{out.filter(Boolean).join(" ")} {v.kind === "paid" && paidSource(state, one, f).url ? <><a href={paidSource(state, one, f).url} target="_blank" rel="noreferrer">Source</a>{theirs}</> : "Open a district for its source."}</p>;
 }
