@@ -24,7 +24,7 @@ python3 -m unittest discover tests/pipeline
 | Medians the state publishes itself (`medians.py`) | New Jersey, New York State |
 | Watched, then loaded by hand | every other state source |
 
-Minnesota and DC Public Schools are loaded by hand from prepared files: `python3 -m pipeline.incoming MN DCPS --write`. The files are made by the scripts in `PAY_DATA/records/incoming/scripts/blank-states/`. Minnesota's site asks automated visitors to come between 00:00 and 12:00 GMT, and the watcher keeps to that. For any source without its own link pattern, the watcher looks for its file name with different numbers in it, so next year's file is noticed.
+Minnesota, DC Public Schools, Howard County (MD), Nashville, Springfield and Worcester (MA), Waukegan and 18 small Illinois districts are loaded by hand from prepared files: `python3 -m pipeline.incoming MN DCPS --write` (the codes are in `incoming.py`). The files are made by the scripts in `PAY_DATA/records/incoming/scripts/blank-states/`. Minnesota's site asks automated visitors to come between 00:00 and 12:00 GMT, and the watcher keeps to that. For any source without its own link pattern, the watcher looks for its file name with different numbers in it, so next year's file is noticed.
 
 Wisconsin has a loader, but its server refuses `robots.txt`, so the job doesn't fetch it. Methuen (MA) has no page to watch.
 

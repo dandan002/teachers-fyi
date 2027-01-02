@@ -47,6 +47,9 @@ def shape(d, place, year, basis):
     return d[COLUMNS].reset_index(drop=True)
 
 
+NAMED = {"HCPSS": "2400420", "MNPS": "4703180", "WAUKEGAN": "1741250"}      # one district each; school ids come from its school names
+
+
 def schools(d):
     """Add federal school ids: by state school id, or by name for Chicago."""
     f = sorted((DATA / "nces").glob("ccd_sch_029*.csv"))[-1]
@@ -55,12 +58,12 @@ def schools(d):
     c = c[c.ST == d.state.iloc[0]]
     if place == "CHI":
         return chicago(d, c)
-    if place not in ("PA", "WA", "OK", "WI", "NJ", "MN", "DCPS"):
+    if place not in ("PA", "WA", "OK", "WI", "NJ", "MN", "DCPS", *NAMED):
         d["ncessch"] = None
         return d
-    if place in ("MN", "DCPS"):           # the school id alone is enough
+    if place in ("MN", "DCPS", *NAMED):           # the school id alone is enough
         c = c.assign(k=c.ST_SCHID.str.split("-").str[-1])
-        c = c[c.LEAID == "1100030"] if place == "DCPS" else c
+        c = c[c.LEAID == NAMED.get(place, "1100030")] if place != "MN" else c
         d["ncessch"] = d.school_id.map(c.drop_duplicates("k").set_index("k").NCESSCH)
         return d
     key = d.did + "-" + d.school_id.fillna("").str.strip()

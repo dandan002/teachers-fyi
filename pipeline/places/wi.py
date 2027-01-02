@@ -69,6 +69,9 @@ def load(work, year):
     c=d[d['Total Salary'].notna()&(d['Contract Hire Agency']==d['Hire Agency'])].assign(pay=lambda x:pd.to_numeric(x['Total Salary'].str.replace(r'[$,]','',regex=True)),days=lambda x:pd.to_numeric(x['Contract Days'],errors='coerce'))
     one=c.groupby(k).pay.nunique();print('WI people with two contracts in one district',(one>1).sum());c=c[c.set_index(k).index.isin(one[one==1].index)].drop_duplicates(k)
     pos=d['Assignment Position'].str[:2];a=d[d['Assignment Staff Category'].str[:1].isin(['0','1'])&(d['Assignment Subcontracted']!='Y')&(d['Assignment Long Term Substitute']!='Y')].copy();a['role']=a['Assignment Position'].str[:2].map(WR)
+    area=a['Assignment Area'].fillna('').str[7:]
+    a.loc[a.role.isin(['occupational therapist','physical therapist'])&area.str.contains('Assistant'),'role']=None          # therapy assistants are another job
+    a.loc[(a.role=='teacher')&area.str.contains('Substitute|^Intern$'),'role']=None
     tot=a.groupby(k).w.sum();r=a[a.role.notna()].groupby(k+['role']).w.sum().reset_index().sort_values('w',ascending=False).drop_duplicates(k).set_index(k);r['tot']=tot
     r=r[(r.w>.5*r.tot)&r.tot.between(.95,1.1)];a=a.merge(r.reset_index()[k+['role']],on=k+['role'])
     LV={'K3':'PreK-K','K4':'PreK-K','PK':'PreK-K','KG':'PreK-K',**{f'{i:02d}':'Elementary' if i<6 else 'Middle' if i<9 else 'High' for i in range(1,13)}};SL={'6':'Elementary','5':'Middle','4':'Middle','3':'High'}

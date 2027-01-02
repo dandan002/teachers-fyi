@@ -32,9 +32,39 @@ def dcps(d):
     return d.assign(did="DC", school_id=d.school.map(lambda n: one[n][2] if n in one else None), school=d.school.map(lambda n: one[n][1] if n in one else None))
 
 
+def within(leaid, did=None):
+    """These files name the school but give no id: keep the name, and add the federal id where exactly one school in the district has that name."""
+    short = {"es": "elementary", "ms": "middle", "hs": "high", "elem": "elementary", "sch": "", "school": "", "ctr": "center"}
+    plain = lambda s: frozenset(w for w in (short.get(w, w) for w in re.sub(r"[^a-z0-9 ]", "", re.sub(r"[-/]", " ", s.lower())).split()) if w)
+
+    def change(d):
+        c = pd.read_csv(sorted((DATA / "nces").glob("ccd_sch_029*.csv"))[-1], encoding="latin1", dtype=str, usecols=["LEAID", "SCH_NAME", "ST_SCHID"])
+        c = c[c.LEAID == leaid]
+        names = c.SCH_NAME.map(plain)
+        found = {n: c[names == plain(n)].ST_SCHID.str.split("-").str[-1].tolist() for n in d.school.dropna().unique()}
+        one = {n: v[0] for n, v in found.items() if len(v) == 1}
+        ids = pd.Series(one).value_counts()
+        one = {n: v for n, v in one.items() if ids[v] == 1}
+        print(leaid, "schools matched:", len(one), "of", len(found))
+        d = d.assign(school_id=d.school.map(one))
+        return d.assign(did=did) if did else d
+    return change
+
+
+def only(year):
+    return lambda d: d[d.school_year == year]
+
+
 PLACES = {      # code: state, source (also the file name), kind, change, covers
     "MN": ("MN", "mn-pelsb-star-2025-26", "base", None, "Whole state"),
     "DCPS": ("DC", "dc-council-ga0-fy26", "base", dcps, "DC Public Schools only, no charters"),
+    "HCPSS": ("MD", "md-hcpss-staff", "base", within("2400420"), "Howard County only"),
+    "MNPS": ("TN", "tn-nashville-earnings", "base", within("4703180", "00190"), "Nashville only, regular pay received"),
+    "SPFMA": ("MA", "ma-springfield-payroll", "base", None, "Springfield only"),
+    "WORC": ("MA", "ma-worcester-earnings", "base", None, "Worcester only, regular pay received"),
+    "WAUKEGAN": ("IL", "il-waukegan60-2026", "base", within("1741250"), "Waukegan only"),
+    "ILPOST": ("IL", "il-eis-district-posts", "base", only("2025-26"), "13 small districts that post their salary reports, not a sample of the state"),
+    "ILPOST25": ("IL", "il-eis-district-posts", "base", only("2024-25"), "5 small districts whose newest posted report is from 2024-25, not a sample of the state"),
 }
 
 
@@ -43,10 +73,11 @@ def load(code):
     d = pd.read_parquet(RECORDS / "incoming" / f"{source}.parquet")
     assert not [c for c in d.columns if PERSONAL.search(c) and c not in SAFE]
     d = d.assign(**{c: d[c].where(d[c].notna() & (d[c] != ""), None) for c in BLANK})
-    assert d.pay.between(20000, 500000).all() and d.did.notna().all()
-    year, basis = d.school_year.iloc[0], d.basis.iloc[0]
+    assert d.pay.between(20000, 500000).all()
     if change:
         d = change(d)
+    assert d.school_year.nunique() == 1 and d.did.ne("").all()
+    year, basis = d.school_year.iloc[0], d.basis.iloc[0]
     d = schools(shape(d, SimpleNamespace(PLACE=code, STATE=state, SOURCE=source, KIND=kind), year, basis))
     r = aggregates(d)
     n, bad = checks.recount(d, r)
@@ -55,8 +86,8 @@ def load(code):
     return d, r
 
 
-def add(done):
-    """Rows of a place already there are replaced where they are; a new place goes at the end."""
+def add(done, extra=()):
+    """`extra`: {path: writer} to swap in at the same time. Rows of a place already there are replaced where they are; a new place goes at the end."""
     old = pd.read_parquet(RECORDS / "teacher-records.parquet")
     records = pd.concat([old[~old.place.isin(done)], *[d for d, _ in done.values()]], ignore_index=True)
     was = pd.read_csv(RECORDS / "pay-aggregates.csv.gz", dtype=str, keep_default_na=False)
@@ -66,9 +97,10 @@ def add(done):
         if not (cover.place == code).any():
             cover = pd.concat([cover, pd.DataFrame([{c: "" for c in cover.columns} | dict(state=PLACES[code][0], place=code)])], ignore_index=True)
         at = cover.place == code
-        cover.loc[at, ["covers", "records", "source_id", "next_step"]] = [PLACES[code][4], "loaded", PLACES[code][1], ""]
+        if code in PLACES:
+            cover.loc[at, ["covers", "records", "source_id", "next_step"]] = [PLACES[code][4], "loaded", PLACES[code][1], ""]
         cover = published.coverage(cover, code, d)
-    return swap({
+    return swap({**dict(extra),
         RECORDS / "teacher-records.parquet": lambda t: records.to_parquet(t, index=False),
         RECORDS / "pay-aggregates.csv.gz": lambda t: was.to_csv(t, index=False, compression={"method": "gzip", "mtime": 0}),
         RECORDS / "coverage.csv": lambda t: cover.to_csv(t, index=False)})
