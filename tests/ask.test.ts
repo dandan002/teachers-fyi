@@ -35,7 +35,10 @@ const cases: [string, Partial<Filters>][] = [
   ["resource teachers in Texas", { role: "sped", loc: "TX" }],
   ["teacher of the deaf", { role: "sped" }],
   ["principals and assistant principals in Ohio", { role: "prinap", loc: "OH" }],
-  ["computer science teacher", { role: "teacher" }],
+  ["computer science teacher", { role: "cte" }],
+  ["elementary classroom teacher in Georgia", { role: "elemclass", loc: "GA" }],
+  ["AP salary at a high school", { role: "asstprincipal" }],
+  ["AP biology teacher", { role: "science" }],
   ["5 years, West Virginia", { loc: "WV", exp: 5, near: "" }],
 ];
 test.each(cases)("%s", async (q, want) => {

@@ -193,11 +193,11 @@ export default function Explore() {
     const s = ALL.find((x) => x.a === id), hit = found?.find((x) => x.place.id === id), name = hit?.place.n ?? s?.n ?? id;
     if (byRole) {
       const c = hit?.cell;
-      return { name, pay: c && usd(c[0]), sub: hit ? [c![1] != null && `${c![1].toLocaleString("en-US")} staff`, yearText(hit.place.y), hit.place.x && "includes extra pay"].filter(Boolean).join(" · ") : `No ${jobText(f)} pay yet` };
+      return { name, pay: c && usd(c[0]), sub: hit ? [c![1] != null && `${c![1].toLocaleString("en-US")} staff`, yearText(hit.place.y), hit.place.x && "includes extra pay"].filter(Boolean).join(" · ") : s && roles?.published[f.role]?.includes(s.a) ? "No statewide figure. Open it to see pay by district." : `No ${jobText(f)} pay yet` };
     }
     const p = s?.[f.metric];
     return { name, pay: p && (p.g ? "≈ " : "") + usd(p.v), sub: p ? [p.w ?? `${p.n.toLocaleString("en-US")} ${p.n === 1 ? p.by.slice(0, -1) : p.by}`, yearRange(p.y), p.x && "includes extra pay"].filter(Boolean).join(" · ") : `No ${f.metric === "avg" ? "average" : "starting pay"} yet` };
-  }, [byRole, found, f]);
+  }, [byRole, found, f, roles]);
   const tip = useCallback((id: string) => { const x = about(id); return { title: x.name, pay: x.pay, sub: x.sub }; }, [about]);
   const brief = useMemo<Brief | null>(() => {
     const s = ALL.find((x) => x.a === selected), hit = found?.find((x) => x.place.id === selected);
