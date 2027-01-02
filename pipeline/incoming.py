@@ -51,8 +51,11 @@ def within(leaid, did=None):
     return change
 
 
+PEORIA = "48-072-1500-25"      # its own report layout, with its own pay cutoff, so it is kept as its own place
+
+
 def only(year):
-    return lambda d: d[d.school_year == year]
+    return lambda d: d[(d.school_year == year) & (d.did != PEORIA)]
 
 
 PLACES = {      # code: state, source (also the file name), kind, change, covers
@@ -63,8 +66,9 @@ PLACES = {      # code: state, source (also the file name), kind, change, covers
     "SPFMA": ("MA", "ma-springfield-payroll", "base", None, "Springfield only"),
     "WORC": ("MA", "ma-worcester-earnings", "base", None, "Worcester only, regular pay received"),
     "WAUKEGAN": ("IL", "il-waukegan60-2026", "base", within("1741250"), "Waukegan only"),
-    "ILPOST": ("IL", "il-eis-district-posts", "base", only("2025-26"), "13 small districts that post their salary reports, not a sample of the state"),
-    "ILPOST25": ("IL", "il-eis-district-posts", "base", only("2024-25"), "5 small districts whose newest posted report is from 2024-25, not a sample of the state"),
+    "ILPOST": ("IL", "il-eis-district-posts", "base", only("2025-26"), "64 districts that post their state salary report, not a sample of the state"),
+    "ILPOST25": ("IL", "il-eis-district-posts", "base", only("2024-25"), "8 districts whose newest posted report is from 2024-25, not a sample of the state"),
+    "PEORIA": ("IL", "il-eis-district-posts", "base", lambda d: d[d.did == PEORIA], "Peoria only, full-time staff paid $45,000 or more"),
 }
 
 
@@ -76,7 +80,7 @@ def load(code):
     assert d.pay.between(20000, 500000).all()
     if change:
         d = change(d)
-    assert d.school_year.nunique() == 1 and d.did.ne("").all()
+    assert d.school_year.nunique() == 1 and d.basis.nunique() == 1 and d.did.ne("").all()
     year, basis = d.school_year.iloc[0], d.basis.iloc[0]
     d = schools(shape(d, SimpleNamespace(PLACE=code, STATE=state, SOURCE=source, KIND=kind), year, basis))
     r = aggregates(d)
