@@ -102,7 +102,7 @@ def news(r, now, was, bad, today=None):
     monthly = today[8:10] <= "07"            # reminders come once a month, not every week
     if monthly and due and due <= today[:len(due)] and not say:
         say.append(f"a new file was expected by {due}; look at {r['page_url']}")
-    elif monthly and not ({"file", "page"} & {*now, *was}):
+    elif monthly and not due and not ({"file", "page"} & {*now, *was}):
         say.append(f"can't be watched automatically; look at {r['page_url']}")
     lost = [b for b in bad if b not in was.get("bad", [])]      # say so once, not every week
     return say, lost

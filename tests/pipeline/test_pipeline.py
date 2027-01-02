@@ -154,6 +154,7 @@ class Watching(unittest.TestCase):
         self.assertFalse(watch.news(due, dict(file="a"), dict(file="a"), [], "2027-02-20")[0])
         self.assertTrue(watch.news(self.row, {}, dict(bad=["file: refused"]), ["file: refused"], "2027-02-03")[0])       # never seen: a reminder each month
         self.assertFalse(watch.news(self.row, {}, dict(file="a"), ["file: refused"], "2027-02-03")[0])
+        self.assertFalse(watch.news(due, {}, {}, [], "2027-01-03")[0])      # nothing to watch, but we know when to look
 
 
 if __name__ == "__main__":
