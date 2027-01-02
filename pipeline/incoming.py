@@ -58,7 +58,12 @@ def only(year):
     return lambda d: d[(d.school_year == year) & (d.did != PEORIA)]
 
 
-PLACES = {      # code: state, source (also the file name), kind, change, covers
+def one(source, did):
+    return lambda d: d[d.source_id == source].assign(did=did)
+
+
+FILES = {s: "wy-sd-salary-notices" for s in ("wy-sublette1-notice-2026", "wy-weston1-notice-2026", "sd-clark-notice-2026")}      # sources that share one file
+PLACES = {      # code: state, source (also the file name, unless it is in FILES), kind, change, covers
     "MN": ("MN", "mn-pelsb-star-2025-26", "base", None, "Whole state"),
     "DCPS": ("DC", "dc-council-ga0-fy26", "base", dcps, "DC Public Schools only, no charters"),
     "HCPSS": ("MD", "md-hcpss-staff", "base", within("2400420"), "Howard County only"),
@@ -69,12 +74,15 @@ PLACES = {      # code: state, source (also the file name), kind, change, covers
     "ILPOST": ("IL", "il-eis-district-posts", "base", only("2025-26"), "64 districts that post their state salary report, not a sample of the state"),
     "ILPOST25": ("IL", "il-eis-district-posts", "base", only("2024-25"), "8 districts whose newest posted report is from 2024-25, not a sample of the state"),
     "PEORIA": ("IL", "il-eis-district-posts", "base", lambda d: d[d.did == PEORIA], "Peoria only, full-time staff paid $45,000 or more"),
+    "WYSUB1": ("WY", "wy-sublette1-notice-2026", "base", one("wy-sublette1-notice-2026", "1801000"), "Sublette County SD 1 only, not a sample of the state"),
+    "WYWES1": ("WY", "wy-weston1-notice-2026", "base", one("wy-weston1-notice-2026", "2301000"), "Weston County SD 1 only, not a sample of the state"),
+    "SDCLARK": ("SD", "sd-clark-notice-2026", "base", one("sd-clark-notice-2026", "12-2"), "Clark SD 12-2 only, not a sample of the state"),
 }
 
 
 def load(code):
     state, source, kind, change, _ = PLACES[code]
-    d = pd.read_parquet(RECORDS / "incoming" / f"{source}.parquet")
+    d = pd.read_parquet(RECORDS / "incoming" / f"{FILES.get(source, source)}.parquet")
     assert not [c for c in d.columns if PERSONAL.search(c) and c not in SAFE]
     d = d.assign(**{c: d[c].where(d[c].notna() & (d[c] != ""), None) for c in BLANK})
     assert d.pay.between(20000, 500000).all()
